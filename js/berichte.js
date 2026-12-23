@@ -1,6 +1,5 @@
-// Versand der Problemberichte. Drei Wege, je nachdem, wo das Spiel läuft:
-//   claude – als Artefakt: Bericht in die Datenbank der Seite, Video und Spielstand als Anhänge
-//   github – sonst, wenn ein Zugangsschlüssel hinterlegt ist: Issue im Repo, Dateien im Zweig „berichte“
+// Versand der Problemberichte. Zwei Wege:
+//   github – wenn ein Zugangsschlüssel hinterlegt ist: Issue im Repo, Dateien im Zweig „berichte“
 //   teilen – sonst: Teilen-Menü des Geräts (WhatsApp, Mail …), ersatzweise Dateien speichern. Braucht kein Konto.
 (function (root) {
   const REPO = 'detlev-funke/hochhinaus', ZWEIG = 'berichte', SCHL = 'hochhinaus-github';
@@ -9,10 +8,9 @@
 
   class Berichte {
     constructor() {
-      this.schluessel = merk.get(SCHL); this.db = null; this.assets = null; this.artefakt = !!root.claude?.use;
-      if (this.artefakt) { root.claude.use('db').then(d => { this.db = d; this.bereit?.(); }).catch(() => {}); root.claude.use('assets').then(a => this.assets = a).catch(() => {}); }
+      this.schluessel = merk.get(SCHL);
     }
-    get weg() { return this.db ? 'claude' : this.artefakt ? 'keiner' : this.schluessel ? 'github' : 'teilen'; }
+    get weg() { return this.schluessel ? 'github' : 'teilen'; }
     setzeSchluessel(k) { this.schluessel = k.trim(); merk.set(SCHL, this.schluessel); }
 
     text(b, links = '') {
@@ -22,25 +20,8 @@
     // b: { titel, text, art, wichtig, technik, protokoll, dateien: [{ name, blob, was }] }; melde(text) zeigt Fortschritt
     async sende(b, melde, speichern) {
       const nr = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-      if (this.weg === 'claude') return this.claude(b, nr, melde);
       if (this.weg === 'github') return this.github(b, nr, melde);
-      if (this.weg === 'teilen') return this.teile(b, nr, speichern);
-      throw new Error('Die Ablage für Berichte antwortet gerade nicht. Dein Text bleibt hier stehen, versuch es gleich noch einmal.');
-    }
-    async claude(b, nr, melde) {
-      const anhang = [], fehlt = [];
-      for (const d of b.dateien) {
-        melde(`${d.was} wird hochgeladen`);
-        try { if (!this.assets) throw new Error('Anhänge sind hier nicht erlaubt'); const r = await this.assets.upload(d.blob); anhang.push({ was: d.was, name: d.name, id: r.id, bytes: d.blob.size }); }
-        catch (e) { fehlt.push(`${d.was}: ${e.message || e}`); }
-      }
-      melde('Bericht wird gespeichert');
-      await this.db.doc('berichte/' + nr).set({ titel: b.titel, text: b.text, art: b.art, wichtig: b.wichtig, technik: b.technik, protokoll: b.protokoll, anhang, fehlt, status: 'offen', erstellt: Date.now() });
-      return { ok: true, text: fehlt.length ? `Bericht gespeichert, aber ohne Anhang (${fehlt.join('; ')}).` : 'Bericht samt Aufnahme gespeichert. Danke!' };
-    }
-    async liste() {
-      if (!this.db) return null;
-      const s = await this.db.collection('berichte').orderBy('erstellt', 'desc').limit(20).get(); return s.docs.map(d => d.data());
+      return this.teile(b, nr, speichern);
     }
     async api(pfad, methode = 'GET', koerper) {
       const r = await fetch(`https://api.github.com/repos/${REPO}${pfad}`, { method: methode, headers: { Authorization: 'Bearer ' + this.schluessel, Accept: 'application/vnd.github+json' }, body: koerper && JSON.stringify(koerper) });

@@ -33,6 +33,7 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   await ziehe(p, 38.5, 1, 38.5, 3); assert.deepEqual(await p.evaluate(() => HH.spiel.s.treppen.map(t => [t.f, t.x])), [[1, 37], [2, 37]]); await p.keyboard.press('Escape'); await foto(p, 'treppe'); await p.click('#b-undo'); assert.equal(await p.evaluate(() => HH.spiel.s.treppen.length), 0);
   // Schacht am Griff verlängern, Nest verschieben, beides zurücknehmen
   const griff = (s, ende) => s.evaluate(e => { const g = HH.bild.griffe(HH.spiel.s.lifte[0]).find(g => g.ende === e); return [g.x, g.y]; }, ende), hoehe = await p.evaluate(() => 40 * HH.bild.blick.z);
+  assert.ok(await p.isHidden('#info'), 'Infofenster schließt beim Bauen'); await p.mouse.click(...await punkt(p, 41.5, 2));
   const [gx, gy] = await griff(p, 't'); await p.mouse.move(gx, gy); await p.mouse.down(); await p.mouse.move(gx, gy - 2 * hoehe, { steps: 6 }); await foto(p, 'verlaengern'); await p.mouse.up(); assert.deepEqual((await stand(p)).lifte, [[40, 0, 6]]);
   const orte = () => p.evaluate(() => HH.spiel.s.bauten.filter(u => u.type === 'nest').map(u => [u.f, u.x])), alt = await orte(), kasse = (await stand(p)).geld;
   await p.mouse.click(...await punkt(p, alt[2][1] + 2, 2)); await ziehe(p, alt[2][1] + 2, 2, alt[0][1] + 2, 3); assert.deepEqual((await orte())[2], [3, alt[0][1]]); assert.equal((await stand(p)).geld, kasse - 1400 - 1000);
@@ -52,17 +53,20 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   await p.click('#b-menue'); await p.click('[data-tun=sichern]'); await p.reload(); await p.waitForTimeout(500); await p.click('#t-weiter'); assert.equal(await p.evaluate(() => HH.spiel.s.name), 'Testhaus <b>');
 
   // --- Bericht mit GitHub-Schlüssel, GitHub ist nachgestellt ---
-  const rufe = []; await p.context().route('https://api.github.com/**', r => { const q = r.request(), u = q.url().replace(/.*repos\/[^\/]+\/[^\/]+/, ''); rufe.push([q.method(), u, q.postDataJSON()]); if (q.method() === 'GET' && u.endsWith('/berichte')) return r.fulfill({ status: 404, json: {} }); return r.fulfill({ status: q.method() === 'GET' ? 200 : 201, headers: { 'access-control-allow-origin': '*' }, json: { default_branch: 'main', object: { sha: 'abc' }, content: { html_url: 'https://github.com/x' }, number: 7, html_url: 'https://github.com/x/issues/7' } }); });
-  await p.evaluate(() => HH.berichte.setzeSchluessel('github_pat_test')); await p.waitForTimeout(1500); await p.keyboard.press('r'); await p.fill('#b-titel', 'Idee'); await p.click('[data-bart=Idee]'); await p.click('#b-los'); await p.waitForSelector('text=Issue #7');
+  let kaputt = false; const rufe = []; await p.context().route('https://api.github.com/**', r => { const q = r.request(), u = q.url().replace(/.*repos\/[^\/]+\/[^\/]+/, ''); rufe.push([q.method(), u, q.postDataJSON()]); if (kaputt) return r.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: {} }); if (q.method() === 'GET' && u.endsWith('/berichte')) return r.fulfill({ status: 404, json: {} }); return r.fulfill({ status: q.method() === 'GET' ? 200 : 201, headers: { 'access-control-allow-origin': '*' }, json: { default_branch: 'main', object: { sha: 'abc' }, content: { html_url: 'https://github.com/x' }, number: 7, html_url: 'https://github.com/x/issues/7' } }); });
+  await p.evaluate(() => HH.berichte.setzeSchluessel('github_pat_test')); await p.waitForTimeout(1500); await p.keyboard.press('r'); await p.fill('#b-titel', 'Idee'); await p.click('[data-bart=Idee]'); kaputt = true; await p.click('#b-los'); await p.waitForSelector('text=Nicht abgeschickt: GitHub meldet 500'); assert.equal(await p.inputValue('#b-titel'), 'Idee'); kaputt = false; rufe.length = 0; await p.click('#b-los'); await p.waitForSelector('text=Issue #7');
   assert.deepEqual(rufe.map(r => r[0]), ['GET', 'GET', 'GET', 'POST', 'PUT', 'PUT', 'POST']); assert.equal(rufe[6][2].title, '[Idee] Idee'); assert.equal(rufe[4][2].branch, 'berichte'); await p.click('dialog [data-tun=zu]');
 
   };
-  // --- Als Artefakt: Datenbank nachgestellt; erst scheitert der Versand, der Text muss stehen bleiben ---
-  const artefakt = async () => {
-  const a = await neu({ viewport: { width: 760, height: 800 } }, () => { window.ab = {}; let n = 0; window.claude = { use: async w => w === 'db' ? { doc: k => ({ set: async v => { if (!n++) throw new Error('offline'); ab[k] = v; } }), collection: () => ({ orderBy: () => ({ limit: () => ({ get: async () => ({ docs: Object.values(ab).map(d => ({ data: () => d })) }) }) }) }) } : { upload: async x => ({ id: 'id' + x.size }) } }; });
-  await a.click('#t-turm'); await a.waitForTimeout(2500); await foto(a, 'schmal'); await a.click('#b-bericht'); await a.fill('#b-titel', '<img src=x onerror=alert(1)>'); await a.click('#b-los'); await a.waitForSelector('text=Nicht abgeschickt: offline'); await a.click('#b-los'); await a.waitForSelector('text=samt Aufnahme');
-  const ab = await a.evaluate(() => Object.values(window.ab)[0]); assert.deepEqual(ab.anhang.map(x => x.was), ['Video', 'Spielstand']); await a.click('dialog [data-tun=zu]'); await a.click('#b-menue'); await a.click('[data-tun=meine]'); await a.waitForSelector('.bericht'); assert.equal(await a.locator('.bericht img').count(), 0);
-
+  // --- Gesperrter Startplatz: Bauteil folgt dem Zeiger ---
+  const folgen = async () => {
+  const f = await neu({ viewport: { width: 760, height: 800 } }); await f.click('#t-neu'); const orte = () => f.evaluate(() => HH.spiel.s.bauten.map(u => [u.type, u.f, u.x]));
+  await f.click('[data-bau=nest]'); await ziehe(f, 34, 3, 34, 1); assert.deepEqual(await orte(), [['nest', 1, 32]], 'aus der Luft auf Etage 1');
+  await ziehe(f, 34, 1, 46, 1); assert.deepEqual((await orte()).slice(1), [['nest', 1, 44]], 'vom belegten Platz weg, genau eins');
+  await ziehe(f, 50, 1, 54, 1); assert.equal((await orte()).length, 4, 'freier Start baut weiter eine Reihe');
+  await ziehe(f, 34, 1, 34, 5); assert.equal((await orte()).length, 4, 'nirgends erlaubt, nichts gebaut');
+  await f.click('[data-gruppe=verkehr]'); await f.click('[data-bau=lift]'); const [ax, ay] = await punkt(f, 33.5, 1), [bx, by] = await punkt(f, 39.5, 0), [, cy] = await punkt(f, 39.5, 3);
+  await f.mouse.move(ax, ay); await f.mouse.down(); await f.mouse.move(bx, by, { steps: 8 }); await f.mouse.move(bx, cy, { steps: 6 }); await f.mouse.up(); assert.deepEqual((await stand(f)).lifte.map(l => l.slice(1)), [[0, 3]]);
   };
   // --- Ohne WebCodecs: Bilderbogen; dazu Handy mit Fingerbedienung ---
   const handy = async () => {
@@ -81,9 +85,14 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   await u.tap('[data-gruppe=verkehr]'); await u.tap('[data-bau=lift]'); await ziehe(u, 41.5, 0, 41.5, 3); await u.keyboard.press('Escape'); await u.touchscreen.tap(...await punkt(u, 41.5, 1)); await u.waitForSelector('#info h2'); await u.waitForTimeout(300); assert.equal(await u.evaluate(() => HH.spiel.s.lifte[0].motor), 1, 'Tipp darf nichts kaufen');
   const [hx, hy] = await u.evaluate(() => { const g = HH.bild.griffe(HH.spiel.s.lifte[0])[0]; return [g.x, g.y]; }); assert.equal(await u.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [hx, hy]), 'bild', 'Griff verdeckt');
   const t = await u.context().newCDPSession(u), finger = (type, y) => t.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: hx, y }] }); await finger('touchStart', hy); for (const d of [15, 30, 45, 62]) await finger('touchMove', hy - d); await finger('touchEnd'); assert.equal((await stand(u)).lifte[0][2], 5); await u.waitForTimeout(300); await foto(u, 'handy-griff');
-  await u.tap('#info .mehr'); assert.ok(await u.isVisible('[data-lift=motor]')); const i = await u.locator('#info').boundingBox(), b = await u.locator('#b-undo').boundingBox(); assert.ok(i.y + i.height <= b.y, 'Infofenster verdeckt Rückgängig'); await foto(u, 'undo-info');
+  // Setzen abbrechen: vom freien Platz weit nach oben, zurück gilt wieder; gesperrt erst auf dem Baumenü
+  await u.tap('[data-gruppe=miete]'); await u.tap('[data-bau=nest]'); const nester = async () => (await stand(u)).typen.length, [nx, ny] = await punkt(u, 46, 1), [, luft] = await punkt(u, 46, 3);
+  const zieh = async (x, y, ...ys) => { await t.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); for (const z of ys) await t.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: z }] }); if (ys.length === 2) { await u.waitForTimeout(150); await foto(u, 'abbruch'); } await t.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+  await zieh(nx, ny, ny - 50, ny - 110); assert.equal(await nester(), 0, 'abgebrochen'); await zieh(nx, luft, luft + 60, 700); assert.equal(await nester(), 0, 'auf dem Baumenü abgebrochen');
+  await zieh(nx, ny, ny - 50, ny - 110, ny - 10); assert.equal(await nester(), 1, 'zurückgezogen gilt wieder'); const [mx] = await punkt(u, 51, 1); await zieh(mx, luft, luft + 20, luft + 40, ny); assert.equal(await nester(), 2, 'aus der Luft gesetzt');
+  await u.keyboard.press('Escape'); const [lx, ly] = await punkt(u, 41.5, 1); await u.touchscreen.tap(lx, ly); await u.waitForSelector('#info .mehr'); await u.tap('#info .mehr'); assert.ok(await u.isVisible('[data-lift=motor]')); const i = await u.locator('#info').boundingBox(), b = await u.locator('#b-undo').boundingBox(); assert.ok(i.y + i.height <= b.y, 'Infofenster verdeckt Rückgängig'); await foto(u, 'undo-info');
   };
-  await Promise.all([neuesHaus(), artefakt(), handy(), undo()]);
+  await Promise.all([neuesHaus(), folgen(), handy(), undo()]);
 
   // --- Tempo mit großem Haus, allein gemessen ---
   const g = await neu({ viewport: { width: 1280, height: 800 } }); await g.click('#t-turm'); await g.keyboard.press('3'); await g.waitForTimeout(800);

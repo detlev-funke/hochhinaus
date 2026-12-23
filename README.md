@@ -11,6 +11,8 @@ Eigenständiges Spiel in der Tradition der Hochhaus-Simulationen der 90er, mit e
 | Eingabe | Wirkung |
 | --- | --- |
 | Klick, Ziehen | bauen, ganze Reihe bauen, Aufzug oder Treppenhaus senkrecht aufziehen |
+| Auf gesperrtem Platz gedrückt halten und ziehen | Bauteil an einen freien Platz schieben |
+| Beim Setzen mit dem Finger weit nach oben oder unten ziehen | abbrechen (außer Aufzug und Treppe) |
 | Ziehen ohne Werkzeug, Mausrad, zwei Finger | bewegen, zoomen |
 | Aufzug anklicken, an den Griffen ziehen | Schacht verlängern |
 | Raum oder Treppe anklicken und ziehen | gegen Gebühr verschieben, Mieter ziehen mit |
@@ -24,7 +26,6 @@ Der Knopf „Melden“ ist immer sichtbar. Das Spiel hält laufend die letzten 3
 
 Wohin der Bericht geht:
 
-- **Als claude.ai-Artefakt:** in die Datenbank der Seite, Sammlung `berichte`, Video und Spielstand als Anhang.
 - **Mit GitHub-Schlüssel:** als Issue in dieses Repo, Dateien im Zweig `berichte`. Den Schlüssel trägt man einmal im Formular ein (Fine-grained Token nur für dieses Repo, Schreibrecht auf Issues und Contents). Er liegt nur im eigenen Browser.
 - **Sonst, ganz ohne Konto:** über das Teilen-Menü des Geräts (WhatsApp, Mail und so weiter). Wo es das nicht gibt, werden die Dateien zum Weitergeben gespeichert. Wer ein GitHub-Konto hat, kann danach ein vorausgefülltes Issue öffnen.
 

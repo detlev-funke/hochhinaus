@@ -112,14 +112,39 @@
     $('bauliste').innerHTML = Object.entries(B).filter(([, b]) => b.gruppe === gruppe).map(([k, b]) => `<button data-bau="${k}" class="${werkzeug === k ? 'an' : ''} ${b.rang > spiel.s.rang ? 'zu' : ''}" title="${esc(b.info)}"><canvas width="252" height="100"></canvas><span>${b.name}</span><small>${b.rang > spiel.s.rang ? 'ab ' + D.RAENGE[b.rang].name : k === 'lift' ? geld(b.preis) + ' + Etagen' : k === 'platte' ? `${D.PLATTE_OBEN} T je Feld` : geld(b.preis)}</small></button>`).join('');
     document.querySelectorAll('#bauliste button').forEach(b => bild.symbol(b.firstChild, b.dataset.bau));
   }
-  function nimm(w) { werkzeug = werkzeug === w ? null : w; geist = null; abrissWarn = null; cv.classList.toggle('baut', !!werkzeug); if (werkzeug) { notiere('Werkzeug: ' + (B[w]?.name || 'Abriss')); if (B[w]) { if (B[w].rang > spiel.s.rang) { toast(`${B[w].name} gibt es ab Rang „${D.RAENGE[B[w].rang].name}“.`); werkzeug = null; } else if (innerWidth > 640 || spiel.s.bauten.length < 4) toast(B[w].info); } } baumenue(); }
+  function nimm(w) { werkzeug = werkzeug === w ? null : w; geist = null; abrissWarn = null; cv.classList.toggle('baut', !!werkzeug); if (werkzeug) { wahl = null; infos(); notiere('Werkzeug: ' + (B[w]?.name || 'Abriss')); if (B[w]) { if (B[w].rang > spiel.s.rang) { toast(`${B[w].name} gibt es ab Rang „${D.RAENGE[B[w].rang].name}“.`); werkzeug = null; } else if (innerWidth > 640 || spiel.s.bauten.length < 4) toast(B[w].info); } } baumenue(); }
 
   // ---------- Bauen mit Zeiger ----------
+  const xAn = (w, a) => Math.floor(a.fx - B[w].w / 2 + 0.5);
+  const liftBei = (f, x) => spiel.s.lifte.find(l => Math.abs(l.x - x) <= 1 && f <= l.t + 1 && f >= l.b - 1);
+  // Kann der Bau an diesem Feld beginnen?
+  function startFrei(a) {
+    const w = werkzeug; if (!B[w]) return true; const x = xAn(w, a), geht = (...r) => spiel.pruefe(w, ...r).ok;
+    if (w === 'platte') { const e = spiel.s.etagen[a.f]; return !!e && a.x >= e[0] && a.x < e[1] || geht(a.f, a.x); }
+    if (w === 'lift') return !!liftBei(a.f, x) || geht(a.f, x, a.f + 1) || geht(a.f, x, a.f - 1);
+    if (w === 'treppe') return spiel.s.treppen.some(t => Math.abs(t.x - x) <= 1 && (t.f === a.f || t.f + 1 === a.f)) || geht(a.f, x) || geht(a.f - 1, x);
+    return geht(a.f, x);
+  }
+  // Startfeld während des Ziehens. War es gesperrt, wandert es mit dem Zeiger. Räume und Treppen folgen bis zum Loslassen,
+  // Aufzug und Boden verankern sich am ersten freien Platz, denn sie brauchen das Ziehen für ihre Länge.
+  function anker(b) {
+    const s = start; if (!s.folgt) return s.f;
+    if (s.gut && (werkzeug === 'platte' ? b.f !== s.gut.f || b.x !== s.gut.x : b.f !== s.gut.f)) { s.folgt = false; return s.f = s.gut; }
+    if (werkzeug === 'lift' || werkzeug === 'platte') s.gut = startFrei(b) ? b : null;
+    return s.f = b;
+  }
+  // Mit dem Finger weit nach oben oder unten ziehen bricht ab. Aufzug und Treppe werden senkrecht gebaut und sind ausgenommen.
+  // Folgt das Bauteil dem Finger, gehört die Höhe zum Zielen; dann bricht erst das Ziehen auf Kopfzeile oder Baumenü ab.
+  function bricht(p) {
+    if (!start?.finger || !B[werkzeug] || werkzeug === 'lift' || werkzeug === 'treppe') return false;
+    return start.folgt ? p.py < $('leiste').offsetHeight || p.py > bild.h - $('dock').offsetHeight : Math.abs(p.py - start.py) > 90;
+  }
+  const abbruchBild = a => { const g = plane(a, a); return { ...g, schritte: [], rechtecke: g.rechtecke.slice(0, 1), ok: false, text: 'Loslassen bricht ab' }; };
   function plane(a, b) {   // a, b: Felder von Start und aktueller Position
     const w = werkzeug; if (!w || !a) return null;
     if (w === 'abriss') { const d = treffer(b); return { schritte: [], ok: false, text: d ? `${B[d.type].name} abreißen` : '', rechtecke: d ? [d.type === 'lift' ? { x: d.x, w: 3, b: d.b, t: d.t } : { x: d.x, w: d.w || 3, b: d.f, t: d.type === 'treppe' ? d.f + 1 : d.f }] : [], ziel: d, f: b.f }; }
-    const breit = B[w].w, x0 = Math.floor(a.fx - breit / 2 + 0.5); let schritte = [], rechtecke = [];
-    if (w === 'lift') { const alt = spiel.s.lifte.find(l => Math.abs(l.x - x0) <= 1 && a.f <= l.t + 1 && a.f >= l.b - 1), x = alt ? alt.x : x0; schritte = [[w, a.f, x, b.f]]; rechtecke = [{ x, w: 3, b: Math.min(a.f, b.f), t: Math.max(a.f, b.f) }]; }
+    const breit = B[w].w, x0 = xAn(w, a); let schritte = [], rechtecke = [];
+    if (w === 'lift') { const alt = liftBei(a.f, x0), x = alt ? alt.x : x0; schritte = [[w, a.f, x, b.f]]; rechtecke = [{ x, w: 3, b: Math.min(a.f, b.f), t: Math.max(a.f, b.f) }]; }
     else if (w === 'platte') { schritte = [[w, a.f, a.x, null, b.x]]; rechtecke = [{ x: Math.min(a.x, b.x), w: Math.abs(a.x - b.x) + 1, b: a.f, t: a.f }]; }
     else if (w === 'treppe') {
       const u = Math.min(a.f, b.f), o = Math.max(a.f + (b.f === a.f ? 1 : 0), b.f), nah = spiel.s.treppen.find(t => Math.abs(t.x - x0) <= 1 && t.f + 1 >= u && t.f <= o), x = nah ? nah.x : x0;
@@ -127,7 +152,8 @@
       if (!schritte.length) schritte.push([w, u, x]); schritte.sort((p, q) => Math.abs(p[1] + 0.5) - Math.abs(q[1] + 0.5)); rechtecke = [{ x, w: 3, b: u, t: o }];   // vom Erdgeschoss nach außen bauen
     }
     else { const x1 = Math.floor(b.fx - breit / 2 + 0.5), n = Math.min(14, Math.floor(Math.abs(x1 - x0) / breit)), r = Math.sign(x1 - x0); for (let i = 0; i <= n; i++) { const x = x0 + r * i * breit; schritte.push([w, a.f, x]); rechtecke.push({ x, w: breit, b: a.f, t: a.f, bild: w === 'leucht' ? null : { type: w, v: 1, belegt: true, plan: B[w].plaetze ? { kueche: 'fisch', preis: 2, tapete: 1, module: B[w].plaetze === 4 ? ['kueche', 'tisch', 'tafel', 'palme'] : ['tresen', 'kueche', 'tisch', 'tafel', 'palme', 'tisch', 'nische', 'kueche'] } : null } }); } }
-    const p = spiel.pruefe(...schritte[0]); return { schritte, rechtecke, ok: p.ok, text: p.ok ? (schritte.length > 1 ? `${schritte.length} Stück, ab ${geld(p.preis)}` : geld(p.preis)) : p.why };
+    let p = spiel.pruefe(...schritte[0]); if (w === 'lift' && a.f === b.f && !startFrei(a)) p = spiel.pruefe(w, a.f, x0, a.f + 1);   // nennt den wahren Grund statt „weiter ziehen“
+    return { schritte, rechtecke, ok: p.ok, text: p.ok ? (schritte.length > 1 ? `${schritte.length} Stück, ab ${geld(p.preis)}` : geld(p.preis)) : p.why };
   }
   function treffer(p) {
     const s = spiel.s; return s.lifte.find(l => p.fx >= l.x && p.fx < l.x + 3 && p.f >= l.b && p.f <= l.t) || [0, 1].map(o => s.treppen.find(t => p.fx >= t.x && p.fx < t.x + 3 && p.f === t.f + o)).find(Boolean)
@@ -182,7 +208,7 @@
   cv.addEventListener('pointerdown', e => {
     if (titel) return; cv.setPointerCapture(e.pointerId); const p = ort(e); finger.set(e.pointerId, p);
     if (finger.size === 2) { const [a, b] = [...finger.values()]; spreiz = { d: Math.hypot(a.px - b.px, a.py - b.py), z: bild.blick.z, w: bild.welt((a.px + b.px) / 2, (a.py + b.py) / 2) }; start = zug = geist = null; legGriffWeg(); return; }
-    const ziehen = !werkzeug || e.button === 1 || e.button === 2; start = { ...p, f: bild.feld(p.px, p.py), knopf: e.button, bx: bild.blick.x, by: bild.blick.y, ziehen }; zug = false; griff = !werkzeug && e.button === 0 ? griffBei(p) : null; if (griff) { griff.p = p; griff.y0 = bild.welt(p.px, p.py).y; } auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: true }; if (!ziehen) geist = plane(start.f, start.f);
+    const ziehen = !werkzeug || e.button === 1 || e.button === 2; start = { ...p, f: bild.feld(p.px, p.py), knopf: e.button, bx: bild.blick.x, by: bild.blick.y, ziehen }; zug = false; griff = !werkzeug && e.button === 0 ? griffBei(p) : null; if (griff) { griff.p = p; griff.y0 = bild.welt(p.px, p.py).y; } auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: true }; if (!ziehen) { start.finger = e.pointerType === 'touch'; start.folgt = !startFrei(start.f); geist = plane(start.f, start.f); }
   });
   cv.addEventListener('pointermove', e => {
     const p = ort(e); auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: !!start }; if (titel) return; if (finger.has(e.pointerId)) finger.set(e.pointerId, p);
@@ -190,13 +216,14 @@
     if (start && griff) { griff.p = p; if (!zug && Math.hypot(p.px - start.px, p.py - start.py) > 8) { zug = true; document.body.classList.add('schiebt'); } if (zug) geist = planeGriff(p); return; }
     if (!start && !werkzeug && e.pointerType === 'mouse') { const g = griffBei(p), d = treffer(bild.feld(p.px, p.py)); if (!g?.ende) schwebt = d?.type === 'lift' ? d.id : null; cv.style.cursor = g ? (g.ende ? 'ns-resize' : 'move') : ''; } else if (werkzeug) cv.style.cursor = schwebt = '';
     if (start && start.ziehen) { if (Math.hypot(p.px - start.px, p.py - start.py) > 6) zug = true; if (zug) { bild.blick.x = start.bx - (p.px - start.px) / bild.blick.z; bild.blick.y = start.by - (p.py - start.py) / bild.blick.z; cv.classList.add('zieht'); } }
-    else if (werkzeug) { const f = bild.feld(p.px, p.py); geist = plane(start ? start.f : f, f); }
+    else if (werkzeug) { const f = bild.feld(p.px, p.py); geist = bricht(p) ? abbruchBild(start.f) : plane(start ? anker(f) : f, f); }
   });
   const hoch = e => {
     const war = finger.delete(e.pointerId); cv.classList.remove('zieht'); if (auf.zeiger) auf.zeiger.gedrueckt = false; if (spreiz) { if (!finger.size) spreiz = null; start = null; return; } if (!war || !start) return;
-    const p = ort(e), st = start, mitGriff = griff && zug, q = mitGriff && e.type !== 'pointercancel' ? planeGriff(p) : null; start = null; if (mitGriff || e.type === 'pointercancel') { legGriffWeg(); return beendeGriff(q); } griff = null;
+    const p = ort(e), st = start, aus = !st.ziehen && bricht(p), ziel = bild.feld(p.px, p.py), von = st.ziehen || aus || !werkzeug ? st.f : anker(ziel), mitGriff = griff && zug, q = mitGriff && e.type !== 'pointercancel' ? planeGriff(p) : null; start = null; if (mitGriff || e.type === 'pointercancel') { legGriffWeg(); return beendeGriff(q); } griff = null;
     if (st.ziehen) { if (!zug) { if (griffLift() && !treffer(st.f) && bild.griffe(griffLift()).some(g => Math.hypot(p.px - g.x, p.py - g.y) < 25)) return; if (st.knopf === 2 && werkzeug) return nimm(werkzeug); const d = treffer(st.f); wahl = d ? d.id : null; abrissWarn = null; if (d) { K.spiel(d.type === 'nest' || d.type === 'pension' ? 'piep' : 'klick'); notiere(`Angeklickt: ${B[d.type].name}, ${etage(d.f ?? d.b)}`); } frisch(true); } return; }
-    fuehreAus(plane(st.f, bild.feld(p.px, p.py))); geist = null;
+    if (aus) { geist = null; return notiere('Bau abgebrochen: ' + B[werkzeug].name); }
+    fuehreAus(plane(von, ziel)); geist = null;
   };
   cv.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // sonst landet der Tipp zusätzlich auf dem gerade aufgehenden Fenster
   cv.addEventListener('pointerup', hoch); cv.addEventListener('pointercancel', hoch); cv.addEventListener('pointerleave', () => { if (!start) geist = null; auf.zeiger = null; }); cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -226,7 +253,7 @@
   }
   function menue() {
     oeffne('Menü', kopf(spiel.s.name) + `<div class="knoepfe" style="margin-top:4px"><button class="haupt" data-tun="sichern">Spiel sichern</button><button data-tun="export">Spielstand kopieren</button><button data-tun="import">Spielstand laden</button><button data-tun="titel">Zum Titelbild</button></div><div class="knoepfe"><button data-tun="klang">Geräusche: ${K.effekte() ? 'an' : 'aus'}</button><button data-tun="musik">Musik: ${K.musik() ? 'an' : 'aus'}</button><button data-tun="meine">Berichte</button></div>
-      <h3>So geht’s</h3><p>Räume wählen und ins Haus klicken; ziehen baut eine ganze Reihe. Aufzüge senkrecht ziehen, später an den runden Griffen verlängern. Räume und Treppen anklicken und an einen neuen Platz ziehen, das kostet eine Umzugsgebühr. Miete kommt jeden Morgen um 6 Uhr. Wird das Warten zu lang, fliegen die Vögel doch selbst, und die Laune sinkt.</p><p>Laune entsteht aus kurzen Wegen, Ruhe, Wärme, Stellplätzen und gepflegten Räumen. Klick einen Raum an, dort stehen alle Gründe.</p>
+      <h3>So geht’s</h3><p>Räume wählen und ins Haus klicken; ziehen baut eine ganze Reihe. Ist der Platz gesperrt, halte gedrückt und zieh das Bauteil dorthin, wo es passt. Am Handy bricht weit nach oben oder unten ziehen das Setzen ab. Aufzüge senkrecht ziehen, später an den runden Griffen verlängern. Räume und Treppen anklicken und an einen neuen Platz ziehen, das kostet eine Umzugsgebühr. Miete kommt jeden Morgen um 6 Uhr. Wird das Warten zu lang, fliegen die Vögel doch selbst, und die Laune sinkt.</p><p>Laune entsteht aus kurzen Wegen, Ruhe, Wärme, Stellplätzen und gepflegten Räumen. Klick einen Raum an, dort stehen alle Gründe.</p>
       <h3>Tasten</h3>${[['Leertaste', 'Pause'], ['1, 2, 3', 'Tempo'], ['Pfeile, Mausrad', 'Bewegen, Zoomen'], ['X, Strg+Z', 'Abriss, Rückgängig'], ['F, R', 'Finanzen, Problem melden'], ['Esc oder Rechtsklick', 'Werkzeug weglegen']].map(z => zeile(...z)).join('')}`);
   }
   function importDialog() { oeffne('Spielstand laden', kopf('Spielstand laden') + `<p>Füge einen kopierten Spielstand ein oder wähle eine Datei, auch den Spielstand aus einem Problembericht.</p><textarea id="importtext" aria-label="Spielstand"></textarea><label for="importdatei">Datei</label><input type="file" id="importdatei" accept=".json,.txt"><div class="knoepfe"><button class="haupt" data-tun="importlos">Laden</button></div>`); $('importdatei').onchange = async e => { const f = e.target.files[0]; if (f) $('importtext').value = await f.text(); }; }
@@ -251,13 +278,13 @@
       <label>Mitschicken</label>${film ? `<label class="haken"><input type="checkbox" id="b-video" ${b.mitVideo ? 'checked' : ''}>${film.art === 'video' ? 'Video' : 'Bilderbogen'} (${kb(film.blob.size)})</label>` : ''}<label class="haken"><input type="checkbox" id="b-stand" ${b.mitStand ? 'checked' : ''}>Spielstand zum Nachstellen (${kb(b.stand.length)})</label><label class="haken"><input type="checkbox" id="b-technik" ${b.mitTechnik ? 'checked' : ''}>Technische Angaben und letzte Aktionen</label>
       <details><summary>Technische Angaben ansehen</summary><pre>${esc(b.technik)}\n\n${esc(b.protokoll)}</pre></details><div id="b-ziel"></div><p id="b-status" role="status"></p><div class="knoepfe"><button class="haupt" id="b-los">Bericht abschicken</button><button id="b-speichern" value="speichern" hidden>Dateien speichern</button><button type="button" data-tun="zu">Abbrechen</button></div></form>`);
     $('b-titel').oninput = e => b.titel = e.target.value; $('b-text').oninput = e => b.text = e.target.value; if ($('b-video')) $('b-video').onchange = e => b.mitVideo = e.target.checked; $('b-stand').onchange = e => b.mitStand = e.target.checked; $('b-technik').onchange = e => b.mitTechnik = e.target.checked;
-    zeigeZiel(); berichte.bereit = zeigeZiel; $('berichtform').onsubmit = e => { e.preventDefault(); schicke(b, e.submitter?.value === 'speichern'); }; if (innerWidth > 640) $('b-titel').focus();
+    zeigeZiel(); $('berichtform').onsubmit = e => { e.preventDefault(); schicke(b, e.submitter?.value === 'speichern'); }; if (innerWidth > 640) $('b-titel').focus();
   }
   function zeigeZiel() {
     const z = $('b-ziel'); if (!z) return;
     const w = berichte.weg, teilt = w === 'teilen' && berichte.kannTeilen(); $('b-los').textContent = w !== 'teilen' ? 'Bericht abschicken' : teilt ? 'Bericht teilen' : 'Bericht speichern'; $('b-speichern').hidden = !teilt;
     const k = `<label for="b-schl">GitHub-Schlüssel für den Direktversand</label><input id="b-schl" type="password" autocomplete="off" placeholder="github_pat_…"><small>Fine-grained Token nur für dieses Repo, mit Schreibrecht auf Issues und Contents. Er bleibt in diesem Browser gespeichert und geht nur an GitHub.</small><div class="wahl"><button type="button" data-tun="schluessel">Schlüssel merken</button></div>`;
-    z.innerHTML = w === 'claude' ? '<p><small>Der Bericht wird bei dieser Spielseite gespeichert.</small></p>' : w === 'keiner' ? '<p><small>Verbindung zur Ablage wird aufgebaut.</small></p>' : w === 'github' ? '<p><small>Geht direkt als Issue ins GitHub-Repo. <a href="#" data-tun="schluesselweg">Schlüssel vergessen</a></small></p>' : `<p><small>${teilt ? 'Du wählst gleich selbst, worüber der Bericht verschickt wird, zum Beispiel WhatsApp oder Mail.' : 'Der Bericht wird als Dateien gespeichert, die du per Mail oder Messenger weitergeben kannst.'} Ein Konto brauchst du nicht.</small></p><details><summary>Für Mitarbeitende am Repo: direkt als Ticket abschicken</summary>${k}</details>`;
+    z.innerHTML = w === 'github' ? '<p><small>Geht direkt als Issue ins GitHub-Repo. <a href="#" data-tun="schluesselweg">Schlüssel vergessen</a></small></p>' : `<p><small>${teilt ? 'Du wählst gleich selbst, worüber der Bericht verschickt wird, zum Beispiel WhatsApp oder Mail.' : 'Der Bericht wird als Dateien gespeichert, die du per Mail oder Messenger weitergeben kannst.'} Ein Konto brauchst du nicht.</small></p><details><summary>Für Mitarbeitende am Repo: direkt als Ticket abschicken</summary>${k}</details>`;
   }
   async function schicke(b, speichern) {
     const st = $('b-status'), knopf = $('b-los'), t = b.titel.trim(); if (!t || knopf.disabled) return; knopf.disabled = true; st.className = '';
@@ -268,11 +295,7 @@
       dlg.innerHTML = kopf(r.offen ? 'Bericht gespeichert' : 'Danke!') + `<p>${esc(r.text)}</p><div class="knoepfe">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener"><button tabindex="-1">${berichte.weg === 'github' ? 'Ticket ansehen' : 'Mit GitHub-Konto: Ticket anlegen'}</button></a>` : ''}<button data-tun="zu">Zurück ins Spiel</button></div>`;
     } catch (e) { const m = `Nicht abgeschickt: ${e.message || e}`; if (st.isConnected) { st.className = 'minus'; st.textContent = m; knopf.disabled = false; } else toast(m + ' Dein Text ist noch im Formular.', 'schlecht'); }
   }
-  async function meine() {
-    oeffne('Berichte', kopf('Berichte') + '<div id="bliste"><p>Wird geladen …</p></div>'); const el = $('bliste');
-    try { const l = await berichte.liste(); if (!el.isConnected) return; el.innerHTML = l === null ? '<p>Die abgeschickten Berichte findest du als Issues im <a href="https://github.com/detlev-funke/hochhinaus/issues" target="_blank" rel="noopener">GitHub-Repo</a>.</p>' : l.length ? l.map(b => `<div class="bericht"><b>${esc(b.titel)}</b><small>${esc(b.art)}, ${esc(b.wichtig)}, ${esc(new Date(+b.erstellt).toLocaleString('de-DE'))}, ${esc(b.status)}</small></div>`).join('') : '<p>Noch keine Berichte. Drück im Spiel auf „Melden“, sobald dir etwas auffällt.</p>'; }
-    catch (e) { if (el.isConnected) el.innerHTML = `<p class="minus">Die Berichte ließen sich nicht laden: ${esc(e.message || e)}</p>`; }
-  }
+  const meine = () => oeffne('Berichte', kopf('Berichte') + '<p>Tickets zum Spiel findest du im <a href="https://github.com/detlev-funke/hochhinaus/issues" target="_blank" rel="noopener">GitHub-Repo</a>. Neue Berichte schickst du über „Melden“.</p>');
 
   // ---------- Klicks ----------
   const TUN = {
@@ -323,9 +346,8 @@
   const dockHoehe = new ResizeObserver(() => document.body.style.setProperty('--dock', $('dock').offsetHeight + 'px')); dockHoehe.observe($('dock'));
   addEventListener('resize', () => bild.masse()); document.addEventListener('visibilitychange', () => { if (document.hidden) sichere(); }); addEventListener('pagehide', () => sichere());
   $('ziele').classList.toggle('zu', innerWidth <= 640);
-  const boot = d => { zumTitel(); if (d?.stand) try { los(lade(JSON.stringify(d.stand))); } catch { /* dann eben das Titelbild */ } baumenue(); setzeTempo(titel ? 1 : tempo); requestAnimationFrame(runde); };
-  window.claude?.hot?.snapshot?.(() => titel ? {} : { stand: spiel.s });
-  if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data ?? {});
+  const boot = () => { zumTitel(); baumenue(); setzeTempo(titel ? 1 : tempo); requestAnimationFrame(runde); };
+  boot();
   document.fonts?.ready.then(() => bild.bild.clear());
   window.HH = { get spiel() { return spiel; }, bild, auf, berichte };   // für Tests und Neugierige in der Konsole
 }
