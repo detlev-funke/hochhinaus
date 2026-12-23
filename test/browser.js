@@ -28,6 +28,15 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   // Aufzug ausbauen
   await p.mouse.click(...await punkt(p, 41.5, 3)); await p.click('[data-lift=plus]'); await p.click('[data-halt="3"]'); await foto(p, 'aufzug');
   assert.deepEqual(await p.evaluate(() => [HH.spiel.s.lifte[0].kabinen.length, HH.spiel.s.lifte[0].aus]), [2, [3]]);
+  // Treppenhaus in einem Zug
+  await p.click('[data-gruppe=verkehr]'); await p.click('[data-bau=treppe]'); await ziehe(p, 38.5, 0, 38.5, 2); assert.equal(await p.evaluate(() => HH.spiel.s.treppen.length), 0, 'unten belegt, also gar nichts bauen');
+  await ziehe(p, 38.5, 1, 38.5, 3); assert.deepEqual(await p.evaluate(() => HH.spiel.s.treppen.map(t => [t.f, t.x])), [[1, 37], [2, 37]]); await p.keyboard.press('Escape'); await foto(p, 'treppe'); await p.click('#b-undo'); assert.equal(await p.evaluate(() => HH.spiel.s.treppen.length), 0);
+  // Schacht am Griff verlängern, Nest verschieben, beides zurücknehmen
+  const griff = (s, ende) => s.evaluate(e => { const g = HH.bild.griffe(HH.spiel.s.lifte[0]).find(g => g.ende === e); return [g.x, g.y]; }, ende), hoehe = await p.evaluate(() => 40 * HH.bild.blick.z);
+  const [gx, gy] = await griff(p, 't'); await p.mouse.move(gx, gy); await p.mouse.down(); await p.mouse.move(gx, gy - 2 * hoehe, { steps: 6 }); await foto(p, 'verlaengern'); await p.mouse.up(); assert.deepEqual((await stand(p)).lifte, [[40, 0, 6]]);
+  const orte = () => p.evaluate(() => HH.spiel.s.bauten.filter(u => u.type === 'nest').map(u => [u.f, u.x])), alt = await orte(), kasse = (await stand(p)).geld;
+  await p.mouse.click(...await punkt(p, alt[2][1] + 2, 2)); await ziehe(p, alt[2][1] + 2, 2, alt[0][1] + 2, 3); assert.deepEqual((await orte())[2], [3, alt[0][1]]); assert.equal((await stand(p)).geld, kasse - 1400 - 1000);
+  await p.click('#b-undo'); assert.deepEqual(await orte(), alt); assert.equal((await stand(p)).geld, kasse); await p.click('#b-undo'); assert.deepEqual((await stand(p)).lifte, [[40, 0, 4]]);
   await p.click('#b-geld'); await p.keyboard.press('Escape'); await p.keyboard.press('3');
 
   // --- Bericht ohne Schlüssel und ohne Teilen-Menü: Dateien ---
@@ -69,7 +78,10 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   await u.tap('[data-gruppe=verkehr]'); await u.tap('[data-bau=lift]'); await ziehe(u, 41.5, 0, 41.5, 3); const vor = await stand(u);
   await u.tap('[data-gruppe=miete]'); await u.tap('[data-bau=nest]'); await ziehe(u, 45, 1, 53, 1); assert.equal((await stand(u)).typen.length, 3); await u.waitForSelector('#undo-was:text("3× Nest")'); await foto(u, 'undo');
   const k = await u.locator('#b-undo').boundingBox(); assert.ok(k.x >= 0 && k.x + k.width <= 390 && k.height >= 44); await u.tap('#b-undo'); assert.deepEqual(await stand(u), vor); await u.tap('#b-undo'); assert.equal((await stand(u)).lifte.length, 0); assert.ok(await u.isDisabled('#b-undo'));
-  await u.tap('[data-gruppe=verkehr]'); await u.tap('[data-bau=lift]'); await ziehe(u, 41.5, 0, 41.5, 3); await u.keyboard.press('Escape'); await u.touchscreen.tap(...await punkt(u, 41.5, 1)); await u.waitForSelector('#info h2'); await u.waitForTimeout(300); const i = await u.locator('#info').boundingBox(), b = await u.locator('#b-undo').boundingBox(); assert.ok(i.y + i.height <= b.y, 'Infofenster verdeckt Rückgängig'); await foto(u, 'undo-info');
+  await u.tap('[data-gruppe=verkehr]'); await u.tap('[data-bau=lift]'); await ziehe(u, 41.5, 0, 41.5, 3); await u.keyboard.press('Escape'); await u.touchscreen.tap(...await punkt(u, 41.5, 1)); await u.waitForSelector('#info h2'); await u.waitForTimeout(300); assert.equal(await u.evaluate(() => HH.spiel.s.lifte[0].motor), 1, 'Tipp darf nichts kaufen');
+  const [hx, hy] = await u.evaluate(() => { const g = HH.bild.griffe(HH.spiel.s.lifte[0])[0]; return [g.x, g.y]; }); assert.equal(await u.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [hx, hy]), 'bild', 'Griff verdeckt');
+  const t = await u.context().newCDPSession(u), finger = (type, y) => t.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: hx, y }] }); await finger('touchStart', hy); for (const d of [15, 30, 45, 62]) await finger('touchMove', hy - d); await finger('touchEnd'); assert.equal((await stand(u)).lifte[0][2], 5); await u.waitForTimeout(300); await foto(u, 'handy-griff');
+  await u.tap('#info .mehr'); assert.ok(await u.isVisible('[data-lift=motor]')); const i = await u.locator('#info').boundingBox(), b = await u.locator('#b-undo').boundingBox(); assert.ok(i.y + i.height <= b.y, 'Infofenster verdeckt Rückgängig'); await foto(u, 'undo-info');
   };
   await Promise.all([neuesHaus(), artefakt(), handy(), undo()]);
 

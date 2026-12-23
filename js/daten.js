@@ -7,6 +7,7 @@
     TICKS_STUNDE: 200,
     STARTGELD: 240000,
     PLATTE_OBEN: 250, PLATTE_UNTEN: 500,
+    UMZUG: 0.15, UMZUG_MIN: 500,   // Verschieben kostet diesen Anteil vom Baupreis
     KREDIT: 100000, KREDIT_MAX: 300000, ZINS: 0.015,
     LIFT_KABINE: 12000, LIFT_ETAGE: 2500, LIFT_MOTOR: [0, 0, 25000, 60000],
     LIFT_TEMPO: [0, 0.12, 0.19, 0.28], LIFT_PLATZ: 12, LIFT_MAX_KABINEN: 5,
@@ -46,7 +47,7 @@
     leucht:  { name: 'Leuchtfeuer', w: 12, preis: 750000, rang: 4, wo: 'dach', gruppe: 'technik', unterhalt: 0, minEtage: 24,
                info: 'Das Ziel: ein Leuchtturm auf dem Dach, ab Etage 24. Damit wird dein Haus zum Wahrzeichen.' },
     treppe:  { name: 'Treppe', w: 3, preis: 4000, rang: 1, wo: 'alle', gruppe: 'verkehr', unterhalt: 20,
-               info: 'Verbindet zwei Etagen. Mehr als drei Etagen läuft kein Vogel gern.' },
+               info: 'Senkrecht ziehen baut ein ganzes Treppenhaus. Für ein paar Etagen nehmen Vögel gern die Treppe und entlasten so die Aufzüge.' },
     lift:    { name: 'Aufzug', w: 3, preis: 15000, rang: 1, wo: 'alle', gruppe: 'verkehr', unterhalt: 350,
                info: 'Senkrecht über die gewünschten Etagen ziehen. Kabinen, Motor und Haltestellen lassen sich später ausbauen.' },
     platte:  { name: 'Etagenboden', w: 1, preis: 0, rang: 1, wo: 'alle', gruppe: 'verkehr',

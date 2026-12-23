@@ -57,10 +57,12 @@
     if (spiel.laune() < 50) return 'Die Laune ist im Keller. Klick Räume an, dort steht der Grund.';
     return '';
   }
-  const bauName = r => (r.n > 1 ? r.n + '× ' : '') + B[r.type].name;
+  const bauName = r => (r.umzug ? 'Umzug: ' : '') + (r.n > 1 ? r.n + '× ' : '') + B[r.type].name;
+  let progn = null, prognUm = -1;
+  function prognose() { const k = spiel.s.tick + spiel.s.bauten.length / 1e4; if (k !== prognUm) { prognUm = k; progn = spiel.prognose(); } return progn; }
   function frisch(alles) {
     if (titel) return; const s = spiel.s;
-    setze($('geld'), geld(s.geld)); $('geld').className = s.geld < 0 ? 'minus' : ''; setze($('datum'), `${D.WOCHENTAGE[spiel.wochentag]}, ${D.JAHRESZEITEN[spiel.jahreszeit]}`);
+    setze($('geld'), geld(s.geld)); $('geld').className = s.geld < 0 ? 'minus' : ''; const sal = Math.round(prognose().summe); document.querySelectorAll('[data-saldo]').forEach(e => { setze(e, (sal > 0 ? '+' : '') + geld(sal) + (e.tagName === 'B' ? '' : '/Tag')); e.classList.toggle('plus', sal >= 0); e.classList.toggle('minus', sal < 0); }); setze($('datum'), `${D.WOCHENTAGE[spiel.wochentag]}, ${D.JAHRESZEITEN[spiel.jahreszeit]}`);
     const m = Math.floor(spiel.stunde * 60 / 10) * 10; setze($('uhr'), `Tag ${spiel.tag + 1}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); setze($('leute'), String(spiel.leute())); setze($('laune'), Math.round(spiel.laune()) + ' %');
     if (alles) {
       const u = spiel.ruecknahme(); $('b-undo').disabled = !u; $('undo-was').hidden = !u; if (u) setze($('undo-was'), bauName(u));
@@ -71,16 +73,18 @@
   }
 
   // ---------- Infofenster ----------
+  let klein = true, zuletztInfo = null;   // auf dem Handy startet das Fenster eingeklappt, damit das Bauteil greifbar bleibt
   const balken = v => `<div class="balken"><i class="${v < 35 ? 'mies' : v < 55 ? 'mittel' : ''}" style="width:${v}%"></i></div>`, zeile = (a, b, k = '') => `<div class="zeile"><span>${a}</span><b class="${k}">${b}</b></div>`;
   function infos() {
-    const el = $('info'), d = wahl && spiel.finde(wahl); el.hidden = !d; if (!d) { wahl = null; return; }
-    let h = `<header><div><h2>${esc(d.name && B[d.type].miete && !d.belegt ? B[d.type].name : d.name || B[d.type].name)}</h2><small>${B[d.type].name}, ${d.type === 'lift' ? `${etage(d.b)} bis ${etage(d.t)}` : etage(d.f)}</small></div><button data-tun="abwahl" aria-label="Schließen">×</button></header>`;
+    const el = $('info'), d = wahl && spiel.finde(wahl); el.hidden = !d; if (!d) { wahl = zuletztInfo = null; return; }
+    if (zuletztInfo !== wahl) { zuletztInfo = wahl; klein = true; } el.classList.toggle('klein', klein);
+    let h = `<header><div><h2>${esc(d.name && B[d.type].miete && !d.belegt ? B[d.type].name : d.name || B[d.type].name)}</h2><small>${B[d.type].name}, ${d.type === 'lift' ? `${etage(d.b)} bis ${etage(d.t)}` : etage(d.f)}</small></div><button class="mehr" data-tun="mehr" aria-expanded="${!klein}">${klein ? 'Details' : 'Weniger'}</button><button data-tun="abwahl" aria-label="Schließen">×</button></header>`;
     if (d.type === 'lift') {
       const q = Object.values(d.q).reduce((n, x) => n + x.length, 0), wm = Math.round(d.warte * 0.3);
       h += (d.defekt ? '<p class="minus"><b>Defekt, die Reparatur läuft.</b></p>' : '') + zeile('Mittlere Wartezeit', wm + ' Min.', wm > 30 ? 'minus' : 'plus') + zeile('Warten gerade', q) + zeile('Unterhalt am Tag', geld(d.kabinen.length * B.lift.unterhalt * d.motor));
       h += `<h3>Kabinen: ${d.kabinen.length} von ${D.LIFT_MAX_KABINEN}</h3><div class="wahl"><button data-lift="plus">Kabine kaufen (${geld(D.LIFT_KABINE)})</button><button data-lift="minus" ${d.kabinen.length < 2 ? 'disabled' : ''}>Entfernen</button></div>`;
       h += `<h3>Motor: Stufe ${d.motor} von 3</h3><div class="wahl"><button data-lift="motor" ${d.motor > 2 ? 'disabled' : ''}>${d.motor > 2 ? 'Voll ausgebaut' : `Schneller machen (${geld(D.LIFT_MOTOR[d.motor + 1])})`}</button></div>`;
-      h += `<h3>Haltestellen</h3><small>Weniger Halte machen den Aufzug zum Expresslift.</small><div class="wahl"><button data-lift="alle">Alle</button><button data-lift="express">Nur jede 5.</button></div><div class="halte">${Array.from({ length: d.t - d.b + 1 }, (_, i) => d.t - i).map(f => `<button data-halt="${f}" class="${d.aus.includes(f) ? 'aus' : ''}" aria-pressed="${!d.aus.includes(f)}" aria-label="Halt ${etage(f)}">${f === 0 ? 'EG' : f < 0 ? 'U' + -f : f}</button>`).join('')}</div><p><small>Zum Verlängern den Aufzug im Baumenü wählen und über das Schachtende hinaus ziehen.</small></p>`;
+      h += `<h3>Haltestellen</h3><small>Weniger Halte machen den Aufzug zum Expresslift.</small><div class="wahl"><button data-lift="alle">Alle</button><button data-lift="express">Nur jede 5.</button></div><div class="halte">${Array.from({ length: d.t - d.b + 1 }, (_, i) => d.t - i).map(f => `<button data-halt="${f}" class="${d.aus.includes(f) ? 'aus' : ''}" aria-pressed="${!d.aus.includes(f)}" aria-label="Halt ${etage(f)}">${f === 0 ? 'EG' : f < 0 ? 'U' + -f : f}</button>`).join('')}</div><p><small>Zum Verlängern an den runden Griffen am Schachtende ziehen.</small></p>`;
     } else if (d.type === 'treppe') h += `<p>${B.treppe.info}</p>`;
     else {
       const b = B[d.type], miet = !!b.miete, gew = b.gruppe === 'gewerbe';
@@ -95,6 +99,7 @@
       if (miet) h += `<h3>${d.type === 'pension' ? 'Zimmerpreis' : 'Miete'}</h3><div class="wahl">${[1, 2, 3].map(i => `<button data-miete="${i}" class="${d.miete === i ? 'an' : ''}">${D.MIETEN[i].name}<small style="color:inherit">${geld(b.miete * D.MIETEN[i].f)}</small></button>`).join('')}</div><button data-tun="mietealle" style="width:100%;font-size:14px">Für alle dieser Art übernehmen</button>`;
       if (d.abnutz > 0) { const p = spiel.renoPreis(d); h += `<h3>Abnutzung ${Math.round(d.abnutz)} %</h3><div class="wahl"><button data-tun="reno">Renovieren (${geld(p)})</button></div>`; }
     }
+    if (d.type !== 'lift') h += `<p><small>Zum Verschieben im Haus an den neuen Platz ziehen. Kostet ${geld(spiel.umzugPreis(d))}${B[d.type].miete && d.belegt ? ', die Mieter ziehen mit' : ''}.</small></p>`;
     h += `<div class="wahl" style="margin-top:14px"><button class="weg" data-tun="abriss">${abrissWarn === d.id ? 'Wirklich abreißen?' : `Abreißen (+${geld(spiel.wert(d) * 0.4)})`}</button></div>`;
     setzeHtml(el, h);
   }
@@ -116,19 +121,23 @@
     const breit = B[w].w, x0 = Math.floor(a.fx - breit / 2 + 0.5); let schritte = [], rechtecke = [];
     if (w === 'lift') { const alt = spiel.s.lifte.find(l => Math.abs(l.x - x0) <= 1 && a.f <= l.t + 1 && a.f >= l.b - 1), x = alt ? alt.x : x0; schritte = [[w, a.f, x, b.f]]; rechtecke = [{ x, w: 3, b: Math.min(a.f, b.f), t: Math.max(a.f, b.f) }]; }
     else if (w === 'platte') { schritte = [[w, a.f, a.x, null, b.x]]; rechtecke = [{ x: Math.min(a.x, b.x), w: Math.abs(a.x - b.x) + 1, b: a.f, t: a.f }]; }
-    else if (w === 'treppe') { schritte = [[w, a.f, x0]]; rechtecke = [{ x: x0, w: 3, b: a.f, t: a.f + 1 }]; }
+    else if (w === 'treppe') {
+      const u = Math.min(a.f, b.f), o = Math.max(a.f + (b.f === a.f ? 1 : 0), b.f), nah = spiel.s.treppen.find(t => Math.abs(t.x - x0) <= 1 && t.f + 1 >= u && t.f <= o), x = nah ? nah.x : x0;
+      for (let f = u; f < o; f++) if (!spiel.s.treppen.some(t => t.f === f && t.x === x)) schritte.push([w, f, x]);
+      if (!schritte.length) schritte.push([w, u, x]); schritte.sort((p, q) => Math.abs(p[1] + 0.5) - Math.abs(q[1] + 0.5)); rechtecke = [{ x, w: 3, b: u, t: o }];   // vom Erdgeschoss nach außen bauen
+    }
     else { const x1 = Math.floor(b.fx - breit / 2 + 0.5), n = Math.min(14, Math.floor(Math.abs(x1 - x0) / breit)), r = Math.sign(x1 - x0); for (let i = 0; i <= n; i++) { const x = x0 + r * i * breit; schritte.push([w, a.f, x]); rechtecke.push({ x, w: breit, b: a.f, t: a.f, bild: w === 'leucht' ? null : { type: w, v: 1, belegt: true, plan: B[w].plaetze ? { kueche: 'fisch', preis: 2, tapete: 1, module: B[w].plaetze === 4 ? ['kueche', 'tisch', 'tafel', 'palme'] : ['tresen', 'kueche', 'tisch', 'tafel', 'palme', 'tisch', 'nische', 'kueche'] } : null } }); } }
     const p = spiel.pruefe(...schritte[0]); return { schritte, rechtecke, ok: p.ok, text: p.ok ? (schritte.length > 1 ? `${schritte.length} Stück, ab ${geld(p.preis)}` : geld(p.preis)) : p.why };
   }
   function treffer(p) {
-    const s = spiel.s; return s.lifte.find(l => p.fx >= l.x && p.fx < l.x + 3 && p.f >= l.b && p.f <= l.t) || s.treppen.find(t => p.fx >= t.x && p.fx < t.x + 3 && (p.f === t.f || p.f === t.f + 1))
+    const s = spiel.s; return s.lifte.find(l => p.fx >= l.x && p.fx < l.x + 3 && p.f >= l.b && p.f <= l.t) || [0, 1].map(o => s.treppen.find(t => p.fx >= t.x && p.fx < t.x + 3 && p.f === t.f + o)).find(Boolean)
       || s.bauten.find(u => p.fx >= u.x && p.fx < u.x + u.w && (u.f === p.f || (u.type === 'leucht' && p.f > u.f && p.f < u.f + 5)));
   }
   function fuehreAus(q) {
     if (!q) return;
     if (werkzeug === 'abriss') { if (q.ziel) reisse(q.ziel); else { const r = spiel.abrissEtage(q.f); if (r.ok) { K.spiel('abriss'); notiere('Etage abgerissen: ' + q.f); } else if (spiel.s.etagen[q.f]) toast(r.why); } return; }
     let n = 0, summe = 0, warum = '';
-    for (const s of q.schritte) { const r = spiel.baue(...s); if (!r.ok) { warum = r.why; if (n || q.schritte.length < 2) break; continue; } n++; summe += r.preis; zahlen.push({ x: s[2] + (B[s[0]].w / 2), f: s[1], text: '−' + geld(r.preis), farbe: '#ffd36b', rest: 1.6 }); }
+    for (const s of q.schritte) { const r = spiel.baue(...s); if (!r.ok) { warum = r.why; if (n || q.schritte.length < 2 || s[0] === 'treppe') break; continue; } n++; summe += r.preis; zahlen.push({ x: s[2] + (B[s[0]].w / 2), f: s[1], text: '−' + geld(r.preis), farbe: '#ffd36b', rest: 1.6 }); }
     if (n > 1) spiel.buendle(n);
     if (n) { K.spiel('bau'); notiere(`Gebaut: ${n}× ${B[werkzeug].name}, ${etage(q.schritte[0][1])}, Feld ${q.schritte[0][2]} (${geld(summe)})`); } else { K.spiel('nein'); toast(warum, 'schlecht'); notiere('Bau abgelehnt: ' + warum); }
     frisch(true);
@@ -138,25 +147,58 @@
     abrissWarn = null; const r = spiel.abriss(d.id); if (r.ok) { K.spiel('abriss'); notiere(`Abgerissen: ${B[d.type].name}`); if (wahl === d.id) wahl = null; toast(`${B[d.type].name} abgerissen, ${geld(r.preis)} zurück.`); } frisch(true);
   }
 
+  // Ohne Werkzeug: Griffe am Aufzug verlängern den Schacht, Ziehen am ausgewählten Bauteil verschiebt es.
+  let griff = null, schwebt = null;
+  const gewaehlt = () => wahl && spiel.finde(wahl), griffLift = () => { const d = gewaehlt(); return d?.type === 'lift' ? d : schwebt && spiel.finde(schwebt); };
+  function griffBei(p) {
+    const l = griffLift(); if (l) for (const q of bild.griffe(l)) if (Math.hypot(p.px - q.x, p.py - q.y) < 25) return { d: l, ende: q.ende };
+    const d = gewaehlt(); if (!d || d.type === 'lift') return null;
+    const q = bild.schirm(d.x + B[d.type].w / 2, d.f + (d.type === 'treppe' ? 1 : 0));
+    return Math.hypot(p.px - q.x, p.py - q.y + 18) < 25 || treffer(bild.feld(p.px, p.py)) === d ? { d } : null;
+  }
+  function planeGriff(p) {
+    const d = griff.d, a = start.f, b = bild.feld(p.px, p.py);
+    if (griff.ende) {
+      const alt = d[griff.ende], n = Math.round((griff.y0 - bild.welt(p.px, p.py).y) / 40), f = griff.ende === 't' ? Math.max(d.t, d.t + n) : Math.min(d.b, d.b + n); if (f === alt) return null;
+      const q = spiel.pruefe('lift', alt, d.x, f); return { ok: q.ok, text: q.ok ? `${etage(f)}: ${geld(q.preis)}` : q.why, why: q.why, los: () => spiel.baue('lift', alt, d.x, f), was: `Aufzug verlängert bis ${etage(f)}`, rechtecke: [{ x: d.x, w: 3, b: Math.min(f, d.b), t: Math.max(f, d.t) }] };
+    }
+    const x = d.x + Math.round(b.fx - a.fx), f = d.f + b.f - a.f; if (x === d.x && f === d.f) return null;
+    const q = spiel.pruefe(d.type, f, x, null, null, d); return { ok: q.ok, text: q.ok ? `Verschieben: ${geld(q.preis)}` : q.why, why: q.why, los: () => spiel.verschiebe(d.id, f, x), was: `Verschoben: ${B[d.type].name} nach ${etage(f)}, Feld ${x}`, rechtecke: [{ x, w: B[d.type].w, b: f, t: d.type === 'treppe' ? f + 1 : f, bild: d.type === 'treppe' || d.type === 'leucht' ? null : d }] };
+  }
+  function beendeGriff(q) {
+    if (!q) return; const r = q.ok ? q.los() : q;
+    if (r.ok) { K.spiel('bau'); notiere(`${q.was} (${geld(r.preis)})`); const z = q.rechtecke[0]; zahlen.push({ x: z.x + z.w / 2, f: z.t, text: '−' + geld(r.preis), farbe: '#ffd36b', rest: 1.6 }); } else { K.spiel('nein'); toast(q.why || r.why, 'schlecht'); notiere('Abgelehnt: ' + (q.why || r.why)); }
+    frisch(true);
+  }
+  // Am Bildrand weiterscrollen, solange etwas gezogen wird
+  function randlauf(dt) {
+    if (!griff || !zug) return; const oben = $('leiste').offsetHeight + 34, unten = bild.h - $('dock').offsetHeight - 34, v = 420 * dt / bild.blick.z, p = griff.p;
+    if (p.py < oben) bild.blick.y -= v; else if (p.py > unten) bild.blick.y += v; if (p.px < 24) bild.blick.x -= v; else if (p.px > bild.w - 24) bild.blick.x += v;
+    bild.begrenze(); geist = planeGriff(p);
+  }
+  const legGriffWeg = () => { griff = null; geist = null; document.body.classList.remove('schiebt'); };
   const finger = new Map(); let start = null, zug = null, spreiz = null;
   const ort = e => { const r = cv.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
   cv.addEventListener('pointerdown', e => {
     if (titel) return; cv.setPointerCapture(e.pointerId); const p = ort(e); finger.set(e.pointerId, p);
-    if (finger.size === 2) { const [a, b] = [...finger.values()]; spreiz = { d: Math.hypot(a.px - b.px, a.py - b.py), z: bild.blick.z, w: bild.welt((a.px + b.px) / 2, (a.py + b.py) / 2) }; start = zug = geist = null; return; }
-    const ziehen = !werkzeug || e.button === 1 || e.button === 2; start = { ...p, f: bild.feld(p.px, p.py), knopf: e.button, bx: bild.blick.x, by: bild.blick.y, ziehen }; zug = false; auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: true }; if (!ziehen) geist = plane(start.f, start.f);
+    if (finger.size === 2) { const [a, b] = [...finger.values()]; spreiz = { d: Math.hypot(a.px - b.px, a.py - b.py), z: bild.blick.z, w: bild.welt((a.px + b.px) / 2, (a.py + b.py) / 2) }; start = zug = geist = null; legGriffWeg(); return; }
+    const ziehen = !werkzeug || e.button === 1 || e.button === 2; start = { ...p, f: bild.feld(p.px, p.py), knopf: e.button, bx: bild.blick.x, by: bild.blick.y, ziehen }; zug = false; griff = !werkzeug && e.button === 0 ? griffBei(p) : null; if (griff) { griff.p = p; griff.y0 = bild.welt(p.px, p.py).y; } auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: true }; if (!ziehen) geist = plane(start.f, start.f);
   });
   cv.addEventListener('pointermove', e => {
     const p = ort(e); auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: !!start }; if (titel) return; if (finger.has(e.pointerId)) finger.set(e.pointerId, p);
     if (spreiz && finger.size === 2) { const [a, b] = [...finger.values()], m = { x: (a.px + b.px) / 2, y: (a.py + b.py) / 2 }; bild.blick.z = spreiz.z * Math.hypot(a.px - b.px, a.py - b.py) / Math.max(20, spreiz.d); bild.begrenze(); bild.blick.x = spreiz.w.x - (m.x - bild.w / 2) / bild.blick.z; bild.blick.y = spreiz.w.y - (m.y - bild.h / 2) / bild.blick.z; return; }
+    if (start && griff) { griff.p = p; if (!zug && Math.hypot(p.px - start.px, p.py - start.py) > 8) { zug = true; document.body.classList.add('schiebt'); } if (zug) geist = planeGriff(p); return; }
+    if (!start && !werkzeug && e.pointerType === 'mouse') { const g = griffBei(p), d = treffer(bild.feld(p.px, p.py)); if (!g?.ende) schwebt = d?.type === 'lift' ? d.id : null; cv.style.cursor = g ? (g.ende ? 'ns-resize' : 'move') : ''; } else if (werkzeug) cv.style.cursor = schwebt = '';
     if (start && start.ziehen) { if (Math.hypot(p.px - start.px, p.py - start.py) > 6) zug = true; if (zug) { bild.blick.x = start.bx - (p.px - start.px) / bild.blick.z; bild.blick.y = start.by - (p.py - start.py) / bild.blick.z; cv.classList.add('zieht'); } }
     else if (werkzeug) { const f = bild.feld(p.px, p.py); geist = plane(start ? start.f : f, f); }
   });
   const hoch = e => {
     const war = finger.delete(e.pointerId); cv.classList.remove('zieht'); if (auf.zeiger) auf.zeiger.gedrueckt = false; if (spreiz) { if (!finger.size) spreiz = null; start = null; return; } if (!war || !start) return;
-    const p = ort(e), st = start; start = null; if (e.type === 'pointercancel') { geist = null; return; }
-    if (st.ziehen) { if (!zug) { if (st.knopf === 2 && werkzeug) return nimm(werkzeug); const d = treffer(st.f); wahl = d ? d.id : null; abrissWarn = null; if (d) { K.spiel(d.type === 'nest' || d.type === 'pension' ? 'piep' : 'klick'); notiere(`Angeklickt: ${B[d.type].name}, ${etage(d.f ?? d.b)}`); } frisch(true); } return; }
+    const p = ort(e), st = start, mitGriff = griff && zug, q = mitGriff && e.type !== 'pointercancel' ? planeGriff(p) : null; start = null; if (mitGriff || e.type === 'pointercancel') { legGriffWeg(); return beendeGriff(q); } griff = null;
+    if (st.ziehen) { if (!zug) { if (griffLift() && !treffer(st.f) && bild.griffe(griffLift()).some(g => Math.hypot(p.px - g.x, p.py - g.y) < 25)) return; if (st.knopf === 2 && werkzeug) return nimm(werkzeug); const d = treffer(st.f); wahl = d ? d.id : null; abrissWarn = null; if (d) { K.spiel(d.type === 'nest' || d.type === 'pension' ? 'piep' : 'klick'); notiere(`Angeklickt: ${B[d.type].name}, ${etage(d.f ?? d.b)}`); } frisch(true); } return; }
     fuehreAus(plane(st.f, bild.feld(p.px, p.py))); geist = null;
   };
+  cv.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // sonst landet der Tipp zusätzlich auf dem gerade aufgehenden Fenster
   cv.addEventListener('pointerup', hoch); cv.addEventListener('pointercancel', hoch); cv.addEventListener('pointerleave', () => { if (!start) geist = null; auf.zeiger = null; }); cv.addEventListener('contextmenu', e => e.preventDefault());
   const zoome = (k, px = bild.w / 2, py = bild.h / 2) => { const w = bild.welt(px, py); bild.blick.z *= k; bild.begrenze(); bild.blick.x = w.x - (px - bild.w / 2) / bild.blick.z; bild.blick.y = w.y - (py - bild.h / 2) / bild.blick.z; };
   cv.addEventListener('wheel', e => { e.preventDefault(); if (titel) return; const p = ort(e); if (e.shiftKey) bild.blick.x += (e.deltaY || e.deltaX) / bild.blick.z; else zoome(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), p.px, p.py); }, { passive: false });
@@ -165,7 +207,8 @@
   function finanzen() {
     const s = spiel.s, v = s.verlauf[s.verlauf.length - 1] || {}, P = { miete: 'Mieten', pension: 'Pension', lokale: 'Lokale', laeden: 'Läden und Attraktionen', garage: 'Parkgebühren', sonst: 'Sonstiges', unterhalt: 'Unterhalt', zinsen: 'Zinsen', bau: 'Bauen und Abriss' };
     const netto = d => Object.keys(P).reduce((n, k) => n + (k === 'bau' || k === 'sonst' ? 0 : d[k] || 0), 0), tage = s.verlauf.slice(-21), max = Math.max(1, ...tage.map(d => Math.abs(netto(d))));
-    oeffne('Finanzen', kopf('Finanzen') + `<div class="zwei"><div><h3>Heute bisher</h3>${Object.entries(P).map(([k, n]) => zeile(n, geld(s.heute[k] || 0), (s.heute[k] || 0) < 0 ? 'minus' : '')).join('')}</div><div><h3>Letzter Abschluss</h3>${Object.entries(P).map(([k, n]) => zeile(n, geld(v[k] || 0), (v[k] || 0) < 0 ? 'minus' : '')).join('')}</div></div>
+    const pr = spiel.prognose();
+    oeffne('Finanzen', kopf('Finanzen') + `<h3 style="margin-top:0">Erwartet am Tag: <span class="${pr.summe < 0 ? 'minus' : 'plus'}">${pr.summe > 0 ? '+' : ''}${geld(pr.summe)}</span></h3><div class="zwei"><div>${['miete', 'pension', 'lokale', 'laeden'].map(k => zeile(P[k], geld(pr[k]))).join('')}</div><div>${['garage', 'unterhalt', 'zinsen'].map(k => zeile(P[k], geld(pr[k]), pr[k] < 0 ? 'minus' : '')).join('')}</div></div><small>Mieten und Kosten stehen fest. Lokale, Läden, Pension und Garage sind nach dem letzten Tag geschätzt.</small><div class="zwei"><div><h3>Heute bisher</h3>${Object.entries(P).map(([k, n]) => zeile(n, geld(s.heute[k] || 0), (s.heute[k] || 0) < 0 ? 'minus' : '')).join('')}</div><div><h3>Letzter Abschluss</h3>${Object.entries(P).map(([k, n]) => zeile(n, geld(v[k] || 0), (v[k] || 0) < 0 ? 'minus' : '')).join('')}</div></div>
       ${tage.length > 1 ? `<h3>Laufendes Ergebnis der letzten ${tage.length} Tage, ohne Bauen</h3><div class="saeulen">${tage.map(d => `<i class="${netto(d) < 0 ? 'neg' : ''}" style="height:${Math.abs(netto(d)) / max * 100}%" title="Tag ${d.tag + 1}: ${geld(netto(d))}"></i>`).join('')}</div><small>Zuletzt ${geld(netto(v))}</small>` : ''}
       <h3>Kredit bei der Möwenbank</h3>${zeile('Offen', geld(s.kredit))}${zeile('Zinsen am Tag', geld(s.kredit * D.ZINS))}<div class="wahl"><button data-kredit="1" ${s.kredit >= D.KREDIT_MAX ? 'disabled' : ''}>${geld(D.KREDIT)} aufnehmen</button><button data-kredit="-1" ${s.kredit && s.geld >= D.KREDIT ? '' : 'disabled'}>${geld(D.KREDIT)} tilgen</button></div>`);
   }
@@ -183,7 +226,7 @@
   }
   function menue() {
     oeffne('Menü', kopf(spiel.s.name) + `<div class="knoepfe" style="margin-top:4px"><button class="haupt" data-tun="sichern">Spiel sichern</button><button data-tun="export">Spielstand kopieren</button><button data-tun="import">Spielstand laden</button><button data-tun="titel">Zum Titelbild</button></div><div class="knoepfe"><button data-tun="klang">Geräusche: ${K.effekte() ? 'an' : 'aus'}</button><button data-tun="musik">Musik: ${K.musik() ? 'an' : 'aus'}</button><button data-tun="meine">Berichte</button></div>
-      <h3>So geht’s</h3><p>Räume wählen und ins Haus klicken; ziehen baut eine ganze Reihe. Aufzüge senkrecht ziehen. Miete kommt jeden Morgen um 6 Uhr. Wird das Warten zu lang, fliegen die Vögel doch selbst, und die Laune sinkt.</p><p>Laune entsteht aus kurzen Wegen, Ruhe, Wärme, Stellplätzen und gepflegten Räumen. Klick einen Raum an, dort stehen alle Gründe.</p>
+      <h3>So geht’s</h3><p>Räume wählen und ins Haus klicken; ziehen baut eine ganze Reihe. Aufzüge senkrecht ziehen, später an den runden Griffen verlängern. Räume und Treppen anklicken und an einen neuen Platz ziehen, das kostet eine Umzugsgebühr. Miete kommt jeden Morgen um 6 Uhr. Wird das Warten zu lang, fliegen die Vögel doch selbst, und die Laune sinkt.</p><p>Laune entsteht aus kurzen Wegen, Ruhe, Wärme, Stellplätzen und gepflegten Räumen. Klick einen Raum an, dort stehen alle Gründe.</p>
       <h3>Tasten</h3>${[['Leertaste', 'Pause'], ['1, 2, 3', 'Tempo'], ['Pfeile, Mausrad', 'Bewegen, Zoomen'], ['X, Strg+Z', 'Abriss, Rückgängig'], ['F, R', 'Finanzen, Problem melden'], ['Esc oder Rechtsklick', 'Werkzeug weglegen']].map(z => zeile(...z)).join('')}`);
   }
   function importDialog() { oeffne('Spielstand laden', kopf('Spielstand laden') + `<p>Füge einen kopierten Spielstand ein oder wähle eine Datei, auch den Spielstand aus einem Problembericht.</p><textarea id="importtext" aria-label="Spielstand"></textarea><label for="importdatei">Datei</label><input type="file" id="importdatei" accept=".json,.txt"><div class="knoepfe"><button class="haupt" data-tun="importlos">Laden</button></div>`); $('importdatei').onchange = async e => { const f = e.target.files[0]; if (f) $('importtext').value = await f.text(); }; }
@@ -233,7 +276,7 @@
 
   // ---------- Klicks ----------
   const TUN = {
-    zu: schliesse, weiter: () => { schliesse(); setzeTempo(vorPause); }, ziele: () => $('ziele').classList.toggle('zu'), abwahl: () => { wahl = null; frisch(true); }, abriss: () => { const d = spiel.finde(wahl); if (d) reisse(d); }, lokal: () => lokal(spiel.finde(wahl), true),
+    zu: schliesse, weiter: () => { schliesse(); setzeTempo(vorPause); }, ziele: () => $('ziele').classList.toggle('zu'), mehr: () => { klein = !klein; $('info')._h = ''; infos(); }, abwahl: () => { wahl = null; frisch(true); }, abriss: () => { const d = spiel.finde(wahl); if (d) reisse(d); }, lokal: () => lokal(spiel.finde(wahl), true),
     lokalfertig: () => { const u = spiel.finde(entwurf.id), r = spiel.gestalte(u, entwurf.plan, entwurf.name.trim() || u.name); if (!r.ok) return toast(r.why, 'schlecht'); K.spiel('bau'); notiere(`Lokal umgebaut: ${u.name} (${geld(r.preis)})`); schliesse(); frisch(true); },
     reno: () => { const u = spiel.finde(wahl), r = spiel.renoviere(u); r.ok ? K.spiel('bau') : toast(r.why, 'schlecht'); notiere('Renoviert: ' + u.name); frisch(true); }, mietealle: () => { const u = spiel.finde(wahl); spiel.s.bauten.forEach(x => { if (x.type === u.type) x.miete = u.miete; }); toast(`Miete „${D.MIETEN[u.miete].name}“ gilt jetzt für alle: ${B[u.type].name}.`); notiere('Miete für alle: ' + u.type); },
     zurueck: () => { const r = spiel.nimmZurueck(); r.ok ? (K.spiel('klick'), toast(`${bauName(r)} zurückgenommen, ${geld(r.preis)} erstattet.`)) : toast(r.why); notiere('Rückgängig: ' + (r.ok ? bauName(r) : 'nichts')); geist = null; frisch(true); },
@@ -253,7 +296,7 @@
     if (d.bart || d.bwichtig) { bericht[d.bart ? 'art' : 'wichtig'] = d.bart || d.bwichtig; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('an', x === b)); }
   });
   $('werkzeuge').addEventListener('change', e => { if (e.target.id === 'sicht') { sicht = e.target.value || null; notiere('Ansicht: ' + (sicht || 'normal')); } });
-  $('b-geld').onclick = finanzen; $('b-menue').onclick = menue; $('b-bericht').onclick = melden;
+  $('b-geld').onclick = $('b-saldo').onclick = finanzen; $('b-menue').onclick = menue; $('b-bericht').onclick = melden;
   $('t-neu').onclick = () => { if (lies() && !$('t-neu').dataset.sicher) { $('t-neu').dataset.sicher = 1; $('t-neu').textContent = 'Altes Spiel ersetzen?'; return; } los(new Spiel(Spiel.neu($('hausname').value.trim() || 'Haus Hochhinaus', Date.now() % 1e9))); baumenue(); };
   $('t-turm').onclick = () => { if (lies() && !$('t-turm').dataset.sicher) { $('t-turm').dataset.sicher = 1; $('t-turm').textContent = 'Altes Spiel ersetzen?'; return; } const g = Spiel.beispiel(Date.now() % 1e9); g.s.name = $('hausname').value.trim() || g.s.name; for (let i = 0; i < D.TICKS_STUNDE * 27; i++) { g.schritt(); if (g.s.wahl) g.entscheideWahl(0); } g.s.geld = 180000; los(g); baumenue(); };
   $('t-weiter').onclick = () => { try { los(lade(lies())); baumenue(); } catch { toast('Der alte Spielstand ist beschädigt.', 'schlecht'); $('t-weiter').hidden = true; } };
@@ -272,7 +315,7 @@
       const h = spiel.stunde, nacht = h > 23 || h < 5.5 ? 3 : 1; rest += dt * 20 * (titel ? 1 : tempo) * nacht; const ende = performance.now() + 12;
       while (rest >= 1) { spiel.schritt(); rest--; if (titel && spiel.s.wahl) spiel.entscheideWahl(0); if (spiel.s.ende || (!titel && !tempo) || performance.now() > ende) { rest = 0; break; } }
       if (tempo && !titel && !dlg.open) for (const l of spiel.s.lifte) for (const k of l.kabinen) if (k.klang) { k.klang = false; K.spiel('ding'); }
-      zahlen = zahlen.filter(z => (z.rest -= dt) > 0); bild.male(spiel, { zeit: jetzt / 1000, geist, wahl: wahl && spiel.finde(wahl), sicht: titel ? null : sicht, zahlen });
+      randlauf(dt); zahlen = zahlen.filter(z => (z.rest -= dt) > 0); bild.male(spiel, { zeit: jetzt / 1000, geist, wahl: wahl && spiel.finde(wahl), lift: !titel && !werkzeug && !(griff && zug) ? griffLift() : null, sicht: titel ? null : sicht, zahlen });
       if (!titel) auf.bild(jetzt, `Tag ${spiel.tag + 1}, ${$('uhr').textContent.split(', ')[1] || ''} · ${geld(spiel.s.geld)} · Tempo ${tempo} · ${werkzeug ? 'Werkzeug ' + (B[werkzeug]?.name || 'Abriss') : 'kein Werkzeug'}${dialogName ? ' · Dialog ' + dialogName : ''} · ${letzteAktion}`, () => JSON.stringify(spiel.s));
       if (jetzt - sek > 250) { sek = jetzt; frisch(true); }
     } catch (e) { if (kaputt++ < 5) { auf.merkeFehler(e.stack || e.message); console.error(e); } if (kaputt === 1) toast('Da ist etwas schiefgegangen. Bitte auf „Melden“ drücken, der Fehler ist schon vermerkt.', 'schlecht'); }

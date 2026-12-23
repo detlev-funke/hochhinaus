@@ -10,8 +10,10 @@ Eigenständiges Spiel in der Tradition der Hochhaus-Simulationen der 90er, mit e
 
 | Eingabe | Wirkung |
 | --- | --- |
-| Klick, Ziehen | bauen, ganze Reihe bauen, Aufzug senkrecht aufziehen |
+| Klick, Ziehen | bauen, ganze Reihe bauen, Aufzug oder Treppenhaus senkrecht aufziehen |
 | Ziehen ohne Werkzeug, Mausrad, zwei Finger | bewegen, zoomen |
+| Aufzug anklicken, an den Griffen ziehen | Schacht verlängern |
+| Raum oder Treppe anklicken und ziehen | gegen Gebühr verschieben, Mieter ziehen mit |
 | Leertaste, 1, 2, 3 | Pause, Tempo |
 | X, Strg+Z | Abriss, Rückgängig |
 | F, R | Finanzen, Problem melden |

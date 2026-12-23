@@ -20,8 +20,8 @@ svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 [hidden] { display: none !important; }
 
 #leiste { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px 18px; padding: 7px 14px; background: var(--tief); box-shadow: 0 3px 0 #07262d66; }
-#leiste > div, #b-geld { text-align: left; } #leiste b { font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
-#b-geld { background: none; padding: 2px 6px; margin-left: -6px; min-height: 44px; } #b-geld:hover { background: var(--kante); } #geld.minus { color: var(--schlecht); }
+#leiste > div, #b-geld, #b-saldo { text-align: left; } .nurschmal { display: none; } [data-saldo].plus { color: var(--gut); } [data-saldo].minus { color: var(--schlecht); } #leiste b { font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+#b-geld, #b-saldo { background: none; padding: 2px 6px; margin-left: -6px; min-height: 44px; } :is(#b-geld, #b-saldo):hover { background: var(--kante); } #geld.minus { color: var(--schlecht); }
 #zeit { min-width: 132px; } #zeit small { white-space: nowrap; }
 #tempo { display: flex; gap: 3px; margin-left: auto; } #tempo button, #b-menue { padding: 0; width: 42px; height: 42px; display: grid; place-items: center; }
 #b-bericht { display: flex; align-items: center; gap: 8px; min-height: 42px; background: var(--text); color: var(--tiefer); } #b-bericht:hover { background: #fff; }
@@ -36,6 +36,7 @@ svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 
 #info { position: fixed; top: 70px; right: 14px; width: 300px; max-height: calc(100% - 262px); overflow-y: auto; background: var(--tief); border-radius: 13px; padding: 14px; }
 #info header { display: flex; gap: 8px; align-items: start; justify-content: space-between; } #info header button { padding: 0; width: 36px; min-height: 36px; flex: none; font-size: 20px; line-height: 1; }
+#info header > div { flex: 1; } #info header .mehr { display: none; }
 .zeile { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 14px; } .zeile b { font-variant-numeric: tabular-nums; } .plus { color: var(--gut); } .minus { color: var(--schlecht); }
 .balken { height: 9px; background: var(--tiefer); border-radius: 5px; overflow: hidden; margin: 5px 0 8px; } .balken i { display: block; height: 100%; background: var(--gut); } .balken i.mittel { background: var(--gelb); } .balken i.mies { background: var(--koralle); }
 .wahl { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; } .wahl button { flex: 1 1 auto; padding: 7px 9px; font-size: 14px; }
@@ -45,6 +46,7 @@ svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 #meldungen div { background: var(--text); color: #26212e; border-radius: 10px; padding: 9px 15px; font-weight: 700; box-shadow: 0 4px 0 #07262d44; animation: rein .25s; } #meldungen div.schlecht { background: #8f2a26; color: #fff; } #meldungen div.gut { background: #126b54; color: #fff; }
 @keyframes rein { from { opacity: 0; transform: translateY(-10px); } }
 
+body.schiebt :is(#info, #ziele, #meldungen, #b-undo) { opacity: .12; pointer-events: none; }
 #dock { position: fixed; left: 0; right: 0; bottom: 0; background: var(--tief); padding: 9px 14px 11px; box-shadow: 0 -3px 0 #07262d66; }
 #b-undo { position: absolute; left: 14px; bottom: calc(100% + 10px); display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 15px 6px 12px; background: var(--text); color: var(--tiefer); text-align: left; line-height: 1.1; box-shadow: 0 3px 0 #07262d66; } #b-undo:hover { background: #fff; } #b-undo:disabled { opacity: 1; background: #0f4650cc; color: #8fb9bc; box-shadow: none; } #b-undo svg { width: 22px; height: 22px; flex: none; } #b-undo small { color: inherit; font-weight: 700; }
 #werkzeuge { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px -3px 5px; } #werkzeuge button { flex: none; padding: 7px 13px; min-height: 38px; } #werkzeuge .luecke { flex: 1; } #werkzeuge select { width: auto; flex: none; padding: 5px 9px; font-weight: 700; }
@@ -70,8 +72,9 @@ textarea { min-height: 92px; resize: vertical; } details { margin-top: 10px; } s
 
 @media (max-width: 860px) { #ziele { width: 216px; } #info { width: 276px; } }
 @media (max-width: 640px) {
-  #leiste { gap: 4px 10px; padding: 6px 9px; flex-wrap: wrap; } .nurbreit { display: none; } #zeit { min-width: 0; } #zeit b, #leiste b { font-size: 16px; } #b-bericht { margin-left: auto; } #tempo { margin-left: 0; order: 5; width: 100%; } #tempo button { flex: 1; height: 36px; min-height: 36px; }
+  #leiste { gap: 4px 10px; padding: 6px 9px; flex-wrap: wrap; } .nurbreit { display: none; } .nurschmal { display: inline; font-weight: 800; } #zeit { min-width: 0; } #zeit b, #leiste b { font-size: 16px; } #b-bericht { margin-left: auto; } #tempo { margin-left: 0; order: 5; width: 100%; } #tempo button { flex: 1; height: 36px; min-height: 36px; }
   #ziele { top: 112px; left: 9px; width: 200px; padding: 9px 12px; } #ziele .tipp { margin: 9px -12px -9px; padding: 8px 12px 10px; font-size: 14px; } #meldungen { top: 114px; }
+  #info header .mehr { display: block; width: auto; padding: 0 14px; font-size: 14px; } #info.klein > :not(header) { display: none; } #info.klein { padding: 10px 12px; }
   #b-undo { left: 9px; } #info { top: auto; bottom: calc(var(--dock, 190px) + 66px); left: 9px; right: 9px; width: auto; max-height: 42%; } #dock { padding: 7px 9px 9px; } #bauliste button { flex-basis: 118px; } .zwei { grid-template-columns: minmax(0, 1fr); } .werte { grid-template-columns: 1fr 1fr; }
   #titel { align-items: end; background: linear-gradient(0deg, #0a323bf7 55%, #0a323b00); } #titel button { width: 100%; }
 }

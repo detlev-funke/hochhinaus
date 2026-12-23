@@ -50,7 +50,7 @@
 
     // ---------- Bauen ----------
     // Prüft, welche Bodenplatten nötig sind. Jede Etage ist ein zusammenhängendes Stück und liegt auf der darunter.
-    platten(liste) {
+    platten(liste, ohne) {
       const neu = {}, et = f => neu[f] || this.s.etagen[f];
       let preis = 0;
       liste.sort((a, b) => Math.abs(a.f) - Math.abs(b.f));
@@ -62,7 +62,7 @@
         if (!basis) return { why: f > 0 ? 'Erst die Etage darunter bauen.' : 'Erst das Geschoss darüber ausbauen.' };
         if (n[0] < basis[0] || n[1] > basis[1]) return { why: f === 0 ? 'Hier endet das Grundstück.' : f > 0 ? 'Darunter fehlt tragender Boden.' : 'Darüber fehlt das Geschoss.' };
         if (f > 0) for (const u of this.proEtage[f - 1] || [])
-          if (B[u.type].wo === 'dach' && u.x < n[1] && u.x + u.w > n[0]) return { why: `Über ${u.type === 'deck' ? 'dem Aussichtsdeck' : 'dem Leuchtfeuer'} muss der Himmel frei bleiben.` };
+          if (u.id !== ohne && B[u.type].wo === 'dach' && u.x < n[1] && u.x + u.w > n[0]) return { why: `Über ${u.type === 'deck' ? 'dem Aussichtsdeck' : 'dem Leuchtfeuer'} muss der Himmel frei bleiben.` };
         const dazu = (n[1] - n[0]) - (alt ? alt[1] - alt[0] : 0);
         preis += dazu * (f < 0 ? D.PLATTE_UNTEN : D.PLATTE_OBEN);
         if (dazu) neu[f] = n;
@@ -75,15 +75,24 @@
       for (const t of this.s.lifte) if (t.id !== ohne && f >= t.b && f <= t.t && t.x < r && t.x + 3 > l) return t;
       return null;
     }
+    // Treppen dürfen genau übereinander stehen und bilden dann ein Treppenhaus.
+    treppeFrei(f, x, ohne) {
+      if (this.s.treppen.some(t => t.f === f && t.x === x && t.id !== ohne)) return false;
+      return [f, f + 1].every(e => { const d = this.belegt(e, x, x + 3, ohne); return !d || (d.type === 'treppe' && d.x === x); });
+    }
+    // Position auf der Treppe, q = 0 unten bis 1 oben. Jede zweite Etage läuft gespiegelt, so geht es im Zickzack weiter.
+    treppeX(t, q) { q = klemm(q, 0, 1); return t.x + (t.f & 1 ? 2.6 - q * 2.2 : 0.4 + q * 2.2); }
     // f2 nur für Aufzüge, x2 nur für Etagenböden
-    pruefe(type, f, x, f2, x2) {
+    // umzug: bestehendes Bauteil, das hierher verschoben werden soll
+    pruefe(type, f, x, f2, x2, umzug) {
       const b = B[type], s = this.s, nein = why => ({ ok: false, why, preis: 0 });
       if (!b) return nein('Unbekanntes Bauteil.');
-      if (b.rang > s.rang) return nein(`Erst ab Rang „${D.RAENGE[b.rang].name}“.`);
+      const ohne = umzug && umzug.id;
+      if (b.rang > s.rang && !umzug) return nein(`Erst ab Rang „${D.RAENGE[b.rang].name}“.`);
       if (b.wo === 'unten' && f >= 0) return nein('Gehört in den Keller.');
       if ((b.wo === 'oben' || b.wo === 'dach') && f <= 0) return nein('Gehört in die oberen Etagen.');
       if (b.minEtage && f < b.minEtage) return nein(`Erst ab Etage ${b.minEtage}.`);
-      let p, preis = b.preis;
+      let p, preis = umzug ? this.umzugPreis(umzug) : b.preis;
       if (type === 'platte') {
         const l = Math.min(x, x2 ?? x), r = Math.max(x, x2 ?? x) + 1;
         p = this.platten([{ f, l, r }]);
@@ -98,19 +107,39 @@
         preis = alt ? (nt - nb - alt.t + alt.b) * D.LIFT_ETAGE : b.preis + (nt - nb + 1) * D.LIFT_ETAGE;
         p.lift = { b: nb, t: nt, alt };
       } else if (type === 'treppe') {
-        if (this.belegt(f, x, x + 3) || this.belegt(f + 1, x, x + 3)) return nein('Kein Platz für die Treppe, sie braucht beide Etagen.');
-        p = this.platten([{ f, l: x, r: x + 3 }, { f: f + 1, l: x, r: x + 3 }]);
+        if (!this.treppeFrei(f, x, ohne)) return nein('Kein Platz für die Treppe, sie braucht beide Etagen.');
+        p = this.platten([{ f, l: x, r: x + 3 }, { f: f + 1, l: x, r: x + 3 }], ohne);
       } else {
-        if (this.belegt(f, x, x + b.w)) return nein('Hier steht schon etwas.');
-        if (type === 'leucht' && s.bauten.some(u => u.type === 'leucht')) return nein('Ein Leuchtfeuer genügt.');
+        if (this.belegt(f, x, x + b.w, ohne)) return nein('Hier steht schon etwas.');
+        if (type === 'leucht' && s.bauten.some(u => u.type === 'leucht' && u.id !== ohne)) return nein('Ein Leuchtfeuer genügt.');
         const oben = s.etagen[f + 1];
         if (b.wo === 'dach' && oben && oben[0] < x + b.w && oben[1] > x) return nein('Darüber muss der Himmel frei sein.');
-        p = this.platten([{ f, l: x, r: x + b.w }]);
+        p = this.platten([{ f, l: x, r: x + b.w }], ohne);
       }
       if (!p.ok) return nein(p.why);
       preis += p.preis;
       if (preis > s.geld) return { ok: false, why: 'Dafür reicht das Geld nicht.', preis };
       return { ok: true, preis, neu: p.neu, lift: p.lift };
+    }
+    umzugPreis(d) { return Math.max(D.UMZUG_MIN, Math.round(B[d.type].preis * D.UMZUG / 100) * 100); }
+    // Setzt ein Bauteil um. Mieter, Einrichtung und Laune ziehen mit, wer gerade unterwegs ist, sucht den neuen Weg.
+    setzeUm(d, f, x) {
+      const dx = x - d.x; d.f = f; d.x = x; this.index();
+      for (const a of this.s.voegel) {
+        if (d.type === 'treppe') { if (a.via === d.id && a.hop === 'treppe') { if (a.st === 'treppe') { a.f = a.y = a.hopF; a.st = 'geh'; } a.hop = null; } continue; }
+        if (a.st === 'drin' && a.ort === d.id) { a.x += dx; a.f = a.y = f; }
+        else if (a.ziel === d.id && a.st !== 'fort') { a.zx = this.zielX(a); if (a.st === 'geh') a.hop = null; }
+      }
+    }
+    verschiebe(id, f, x) {
+      const d = this.finde(id), s = this.s; if (!d || d.type === 'lift') return { ok: false, why: 'Aufzüge bleiben, wo sie sind.' };
+      if (d.f === f && d.x === x) return { ok: false, why: 'Steht schon hier.' };
+      const p = this.pruefe(d.type, f, x, null, null, d); if (!p.ok) return p;
+      const vorher = {}; for (const e in p.neu) { vorher[e] = s.etagen[e] || null; s.etagen[e] = p.neu[e]; }
+      this.buche('bau', -p.preis);
+      this.letzter = (this.letzter || []).slice(-19); this.letzter.push({ type: d.type, id, preis: p.preis, vorher, umzug: [d.f, d.x], tick: s.tick });
+      this.setzeUm(d, f, x); this.pruefeRang();
+      return { ok: true, preis: p.preis, ding: d };
     }
     baue(type, f, x, f2, x2) {
       const p = this.pruefe(type, f, x, f2, x2), s = this.s;
@@ -150,11 +179,11 @@
     // Was würde zurückgenommen? { type, n } oder null
     ruecknahme() {
       const alle = (this.letzter || []).filter(l => this.s.tick - l.tick <= TT / 2 && (!l.id || this.finde(l.id))), l = alle[alle.length - 1];
-      return l ? { type: l.type, n: l.reihe ? alle.filter(x => x.reihe === l.reihe).length : 1 } : null;
+      return l ? { type: l.type, umzug: !!l.umzug, n: l.reihe ? alle.filter(x => x.reihe === l.reihe).length : 1 } : null;
     }
     nimmZurueck() {
       const r = this.ruecknahme(); if (!r) return { ok: false, why: 'Nichts zum Zurücknehmen.' };
-      let preis = 0; for (let i = 0; i < r.n; i++) preis += this.rueckgaengig().preis || 0;
+      let preis = 0; for (let i = 0; i < r.n; i++) { const e = this.rueckgaengig(); if (!e.ok) return e; preis += e.preis; }
       return { ok: true, preis, ...r };
     }
     // Einzelnen Bauschritt zurücknehmen: volles Geld, solange er keinen halben Tag alt ist.
@@ -162,7 +191,11 @@
       const l = (this.letzter || []).pop(), s = this.s;
       if (!l || s.tick - l.tick > TT / 2) { this.letzter = []; return { ok: false, why: 'Nichts mehr zum Zurücknehmen.' }; }
       if (l.id && !this.finde(l.id)) return this.rueckgaengig();
-      if (l.altLift) { const a = this.finde(l.id); this.leereLift(a); [a.b, a.t] = l.altLift; for (const k of a.kabinen) k.y = klemm(Math.round(k.y), a.b, a.t); }
+      if (l.umzug) {
+        const d = this.finde(l.id), [f, x] = l.umzug, w = B[d.type].w, frei = e => { const b = s.etagen[e]; return b && b[0] <= x && b[1] >= x + w && (d.type === 'treppe' || !this.belegt(e, x, x + w, d.id)); };
+        if (!frei(f) || (d.type === 'treppe' && (!frei(f + 1) || !this.treppeFrei(f, x, d.id)))) return { ok: false, why: 'Der alte Platz ist nicht mehr frei.' };
+        this.setzeUm(d, f, x);
+      } else if (l.altLift) { const a = this.finde(l.id); this.leereLift(a); [a.b, a.t] = l.altLift; for (const k of a.kabinen) k.y = klemm(Math.round(k.y), a.b, a.t); }
       else if (l.id) this.entferne(l.id);
       for (const f of Object.keys(l.vorher).sort((a, b) => Math.abs(b) - Math.abs(a))) {
         const v = l.vorher[f], jetzt = s.etagen[f], drueber = s.etagen[+f >= 0 ? +f + 1 : +f - 1];
@@ -295,7 +328,7 @@
           c += kosten[f];
           if (kosten[g] === undefined || c < kosten[g]) { kosten[g] = c; erster[g] = f === von ? { f: g, via } : erster[f]; offen.push(g); }
         };
-        for (const t of this.s.treppen) { if (t.f === f) kante(f + 1, 26, 'treppe'); if (t.f + 1 === f) kante(f - 1, 26, 'treppe'); }
+        for (const t of this.s.treppen) { if (t.f === f) kante(f + 1, 16, 'treppe'); if (t.f + 1 === f) kante(f - 1, 16, 'treppe'); }
         for (const l of this.s.lifte) if (!l.defekt && this.haelt(l, f))
           for (let g = l.b; g <= l.t; g++) if (g !== f && this.haelt(l, g)) kante(g, 40 + Math.abs(g - f) * 1.5 + l.warte * 0.4, 'lift');
       }
@@ -328,7 +361,7 @@
         const u = this.bau.get(a.ort);
         if (u) { u.da = Math.max(0, u.da - 1); a.f = a.y = u.f; a.x = klemm(a.x, u.x + 0.5, u.x + u.w - 0.5); }
       }
-      a.ort = 0; a.ziel = ziel || a.wagen || 0; a.st = 'geh'; a.hop = null; a.wart = 0;
+      a.ort = 0; a.ziel = ziel || a.wagen || 0; a.st = 'geh'; a.hop = null; a.wart = 0; a.stufen = 0;
       a.zx = this.zielX(a);
     }
     zielX(a) { const u = this.bau.get(a.ziel); return u ? u.x + 1 + this.zufall() * (u.w - 2) : this.tuerX(a); }
@@ -357,7 +390,7 @@
               if (k < bk) { bk = k; best = l; }
             }
             if (!best) return this.fliege(a);
-            a.hop = h.via; a.hopF = h.f; a.via = best.id; a.hx = best.x + (h.via === 'treppe' ? (h.f > a.f ? 0.4 : 2.6) : 1.5);
+            a.hop = h.via; a.hopF = h.f; a.via = best.id; a.hx = h.via === 'treppe' ? this.treppeX(best, h.f > a.f ? 0 : 1) : best.x + 1.5;
           }
           tx = a.hx;
         }
@@ -367,14 +400,14 @@
         if (a.f === zf) return this.ankunft(a, u);
         const ding = a.hop === 'lift' ? this.s.lifte.find(l => l.id === a.via) : this.s.treppen.find(t => t.id === a.via);
         if (!ding) { a.hop = null; return; }
-        if (a.hop === 'treppe') { a.st = 'treppe'; a.p = 0; }
+        if (a.hop === 'treppe') { a.st = 'treppe'; a.p = 0; a.stufen = (a.stufen || 0) + 1; }
         else { a.st = 'warte'; a.seit = this.s.tick; const q = ding.q[a.f] ||= []; a.platz = q.length; q.push(a.id); }
       } else if (a.st === 'warte') {
         if (++a.wart > 420) this.fliege(a);
       } else if (a.st === 'treppe') {
-        const auf = a.hopF > a.f; a.p += 0.03; a.wart += 0.25; a.dir = auf ? 1 : -1;
+        const auf = a.hopF > a.f; a.p += 0.05; a.wart += a.stufen > 4 ? 1.5 : 0.2;   // ab der fünften Etage wird es mühsam
         const t = this.s.treppen.find(t => t.id === a.via), q = auf ? a.p : 1 - a.p;
-        a.y = Math.min(a.f, a.hopF) + klemm(q, 0, 1); if (t) a.x = t.x + 0.4 + klemm(q, 0, 1) * 2.2;
+        a.y = Math.min(a.f, a.hopF) + klemm(q, 0, 1); if (t) { a.x = this.treppeX(t, q); a.dir = auf === !(t.f & 1) ? 1 : -1; }
         if (a.p >= 1) { a.f = a.y = a.hopF; a.st = 'geh'; a.hop = null; }
       } else if (a.st === 'flug') {
         const dx = a.zx - a.x, dy = zf - a.y;
@@ -627,11 +660,25 @@
         for (n = Math.floor(n + this.zufall()); n > 0; n--) this.neuerVogel('besuch', 0, { heimZiel: u.id, auto: this.zufall() < 0.12, wach: s.tick + this.zufall() * TS });
       }
     }
+    unterhaltTag() {
+      const s = this.s;
+      return s.bauten.reduce((n, u) => n + (B[u.type].unterhalt || 0), 0) + s.treppen.length * B.treppe.unterhalt + s.lifte.reduce((n, l) => n + l.kabinen.length * B.lift.unterhalt * l.motor, 0);
+    }
+    // Erwarteter Tagessaldo: Mieten und Kosten stehen fest, bei Laufkundschaft zählt der letzte volle Tag, bei Neubauten der heutige Umsatz.
+    prognose() {
+      const p = { miete: 0, pension: 0, lokale: 0, laeden: 0, garage: 0, unterhalt: -this.unterhaltTag(), zinsen: -Math.round(this.s.kredit * D.ZINS) };
+      for (const u of this.s.bauten) {
+        const b = B[u.type];
+        if (b.miete && u.type !== 'pension') p.miete += u.belegt ? Math.round(b.miete * D.MIETEN[u.miete].f) : 0;
+        else { const k = u.type === 'pension' ? 'pension' : u.plan ? 'lokale' : u.type === 'garage' ? 'garage' : b.gruppe === 'gewerbe' ? 'laeden' : null; if (k) p[k] += u.gestern || u.einnahme; }
+      }
+      p.summe = Object.values(p).reduce((n, v) => n + v, 0); return p;
+    }
     taeglich() {
       const s = this.s;
-      let miete = 0, unterhalt = 0;
+      const unterhalt = this.unterhaltTag(); let miete = 0;
       for (const u of s.bauten) {
-        const b = B[u.type]; unterhalt += b.unterhalt || 0;
+        const b = B[u.type];
         if (u.belegt && b.miete && u.type !== 'pension') {
           const m = Math.round(b.miete * D.MIETEN[u.miete].f); miete += m; u.einnahme += m;
           u.mies = u.laune < 30 ? u.mies + 1 : 0;
@@ -640,8 +687,6 @@
         u.gestern = u.einnahme; u.einnahme = 0; u.gaesteGestern = u.gaeste; u.gaeste = 0;
         u.abnutz = Math.min(100, u.abnutz + (['garage', 'rampe', 'leucht'].includes(u.type) ? 0 : 4));
       }
-      for (const l of s.lifte) unterhalt += l.kabinen.length * B.lift.unterhalt * l.motor;
-      unterhalt += s.treppen.length * B.treppe.unterhalt;
       for (const w of s.bauten) if (w.type === 'warte')
         s.bauten.filter(u => Math.abs(u.f - w.f) <= 8 && u.abnutz > 0).sort((a, b) => b.abnutz - a.abnutz).slice(0, 25).forEach(u => u.abnutz = Math.max(0, u.abnutz - 14));
       if (miete) this.buche('miete', miete);

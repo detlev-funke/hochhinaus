@@ -223,6 +223,13 @@
       for (let i = 0; i < 40; i++) { const x = i * 71 - 700 + Math.sin(this.zeit * 0.6 + i) * 6; R(x, 6 + (i * 7) % 22, 22, 1, '#ffffff40'); }
       c.restore();
     }
+    // Ziehgriffe an den Schachtenden eines Aufzugs, in Bildschirmpunkten
+    griffe(l) { const o = this.schirm(l.x + 1.5, l.t), u = this.schirm(l.x + 1.5, l.b - 1); return [{ ende: 't', x: o.x, y: o.y - 9 * this.blick.z - 17 }, { ende: 'b', x: u.x, y: u.y + 18 }]; }
+    griff(g, x, y, art) {
+      g.O(x, y + 2.5, 16, '#07262d66'); g.O(x, y, 16, '#fdf6ea'); g.O(x, y, 13.5, '#ff6b4a');
+      const p = (dx, dy) => g.P('#ffffff', x + dx * 10, y + dy * 10, x + dx * 4 + dy * 4.6, y + dy * 4 + dx * 4.6, x + dx * 4 - dy * 4.6, y + dy * 4 - dx * 4.6);
+      p(0, -1); p(0, 1); if (art === 'alle') { p(-1, 0); p(1, 0); }
+    }
     kai(g, j, nacht) {   // im Weltmaßstab: Straße, Bäume, Kran, Erdreich
       const { c, R, O, P, L, A } = g, W = D.BREITE * F, l = -1400, br = W + 2800, d = f => dunkel(f, nacht * 0.45);
       R(l, 0, br, 1200, '#6d4a3f'); R(l, 60, br, 1200, '#5b3b38'); R(l, 150, br, 1200, '#472e33'); R(l, 238, br, 900, '#1f4a5a');
@@ -271,9 +278,9 @@
       }
       // Treppen
       for (const t of s.treppen) if (sicht(t.f) || sicht(t.f + 1)) {
-        const x = t.x * F, y = -t.f * E - 3; g.R(x + 1, y - E + 3, 46, E - 3, '#6b3f4a22');
+        const x = t.x * F, y = -t.f * E - 3; c.save(); if (t.f & 1) { c.translate(2 * x + 48, 0); c.scale(-1, 1); } g.R(x + 1, y - E + 3, 46, E - 3, '#6b3f4a22');
         for (let i = 0; i < 10; i++) { g.R(x + 5 + i * 3.9, y - (i + 1) * 4, 6, 1.8, dunkel('#ff8d6e', n * 0.35)); }
-        g.L(dunkel('#8f3829', n * 0.3), 1.6, x + 5, y - 2, x + 44, y - E); g.L(dunkel('#fff1dc', n * 0.3), 1.2, x + 5, y - 13, x + 42, y - E - 9);
+        g.L(dunkel('#8f3829', n * 0.3), 1.6, x + 5, y - 2, x + 44, y - E); g.L(dunkel('#fff1dc', n * 0.3), 1.2, x + 5, y - 13, x + 42, y - E - 9); c.restore();
       }
       // Aufzüge
       for (const l of s.lifte) {
@@ -295,6 +302,8 @@
       if (opt.geist) this.geist(g, opt.geist, z);
       if (opt.zahlen) for (const p of opt.zahlen) { c.globalAlpha = klemm(p.rest, 0, 1); c.font = `800 ${13 / Math.sqrt(z)}px Nunito, sans-serif`; c.textAlign = 'center'; c.lineWidth = 3 / z; c.strokeStyle = '#2a1833'; c.strokeText(p.text, p.x * F, -(p.f + 1) * E - (1.6 - p.rest) * 22); c.fillStyle = p.farbe; c.fillText(p.text, p.x * F, -(p.f + 1) * E - (1.6 - p.rest) * 22); c.globalAlpha = 1; }
       c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      if (opt.lift) for (const q of this.griffe(opt.lift)) this.griff(g, q.x, q.y);
+      if (opt.wahl && opt.wahl.type !== 'lift' && !opt.geist) { const w = opt.wahl, q = this.schirm(w.x + B[w.type].w / 2, w.f + (w.type === 'treppe' ? 1 : 0)); this.griff(g, q.x, q.y - 18, 'alle'); }
       if (wetter) for (let i = 0; i < 90; i++) { const v = wetter === 'schnee' ? 40 : 600, x = ((i * 97.3 + this.zeit * (wetter === 'schnee' ? 12 + i % 9 : 260)) % (W + 40)), y = (i * 61.7 + this.zeit * (v + i % 7 * 12)) % H; if (wetter === 'schnee') g.O(x, y, 1 + i % 3 * 0.6, '#ffffffcc'); else g.L('#dcecf488', 1, x, y, x + 5, y + 14); }
     }
     voegel(g, spiel, fMin, fMax, xl, xr, z) {
@@ -339,7 +348,7 @@
     }
     // Kleines Bild für Baumenü und Lokal-Vorschau
     symbol(cv, type, plan) {
-      const b = B[type], w = plan ? b.w * F : Math.min(b.w * F, 96), h = 40, k = Math.min(cv.width / w, cv.height / h), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.translate((cv.width - w * k) / 2, (cv.height - h * k) / 2); c.scale(k, k); const g = stift(c);
+      const b = B[type], w = plan ? b.w * F : b.gruppe === 'verkehr' || type === 'leucht' ? 96 : Math.min(b.w * F, 96), h = 40, k = Math.min(cv.width / w, cv.height / h), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.translate((cv.width - w * k) / 2, (cv.height - h * k) / 2); c.scale(k, k); const g = stift(c);
       if (type === 'lift') { g.R(24, 0, 48, 40, '#263a52'); g.L('#93a5ad', 1, 48, 0, 48, 5); g.A(29, 3, 38, 35, 3, '#ffb84a'); g.A(31.5, 7, 33, 27, 1.5, '#fff3d0'); c.drawImage(this.vogel(0, 0, 1), 30, 7, 24, 28); c.drawImage(this.vogel(4, 0, 0), 42, 7, 24, 28); }
       else if (type === 'treppe') for (let i = 0; i < 9; i++) g.R(20 + i * 6, 36 - i * 4, 9, 3, '#ff8d6e'); else if (type === 'platte') { g.R(4, 14, 88, 16, '#efd9c0'); g.R(4, 30, 88, 4, CREME); g.R(4, 11, 88, 3, '#c9583f'); }
       else if (type === 'leucht') { for (let i = 0; i < 4; i++) g.R(40 + i, 32 - i * 6, 16 - i * 2, 6, i % 2 ? CREME : '#ff5b3a'); g.R(43, 8, 10, 6, '#ffe08a'); g.P('#ff5b3a', 41, 8, 48, 1, 55, 8); }
