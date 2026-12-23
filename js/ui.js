@@ -223,7 +223,7 @@
   }
   async function meine() {
     oeffne('Berichte', kopf('Berichte') + '<div id="bliste"><p>Wird geladen …</p></div>'); const el = $('bliste');
-    try { const l = await berichte.liste(); if (!el.isConnected) return; el.innerHTML = l === null ? '<p>Die abgeschickten Berichte findest du als Issues im <a href="https://github.com/detlev-funke/simtower/issues" target="_blank" rel="noopener">GitHub-Repo</a>.</p>' : l.length ? l.map(b => `<div class="bericht"><b>${esc(b.titel)}</b><small>${esc(b.art)}, ${esc(b.wichtig)}, ${esc(new Date(+b.erstellt).toLocaleString('de-DE'))}, ${esc(b.status)}</small></div>`).join('') : '<p>Noch keine Berichte. Drück im Spiel auf „Melden“, sobald dir etwas auffällt.</p>'; }
+    try { const l = await berichte.liste(); if (!el.isConnected) return; el.innerHTML = l === null ? '<p>Die abgeschickten Berichte findest du als Issues im <a href="https://github.com/detlev-funke/hochhinaus/issues" target="_blank" rel="noopener">GitHub-Repo</a>.</p>' : l.length ? l.map(b => `<div class="bericht"><b>${esc(b.titel)}</b><small>${esc(b.art)}, ${esc(b.wichtig)}, ${esc(new Date(+b.erstellt).toLocaleString('de-DE'))}, ${esc(b.status)}</small></div>`).join('') : '<p>Noch keine Berichte. Drück im Spiel auf „Melden“, sobald dir etwas auffällt.</p>'; }
     catch (e) { if (el.isConnected) el.innerHTML = `<p class="minus">Die Berichte ließen sich nicht laden: ${esc(e.message || e)}</p>`; }
   }
 

@@ -3,7 +3,7 @@
 //   github – sonst, wenn ein Zugangsschlüssel hinterlegt ist: Issue im Repo, Dateien im Zweig „berichte“
 //   datei  – sonst: Dateien herunterladen und ein vorausgefülltes Issue öffnen
 (function (root) {
-  const REPO = 'detlev-funke/simtower', ZWEIG = 'berichte', SCHL = 'hochhinaus-github';
+  const REPO = 'detlev-funke/hochhinaus', ZWEIG = 'berichte', SCHL = 'hochhinaus-github';
   const merk = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ohne Speicher eben nur für diese Sitzung */ } } };
   const b64 = blob => new Promise((ja, nein) => { const r = new FileReader(); r.onload = () => ja(r.result.split(',')[1]); r.onerror = nein; r.readAsDataURL(blob); });
 
