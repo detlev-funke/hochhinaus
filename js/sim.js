@@ -145,7 +145,19 @@
       this.pruefeRang();
       return { ok: true, preis: p.preis, ding };
     }
-    // Letzten Bauschritt zurücknehmen: volles Geld, solange er keinen halben Tag alt ist.
+    // Die letzten n Bauschritte gehören zusammen (gezogene Reihe) und werden gemeinsam zurückgenommen.
+    buendle(n) { const g = this.letzter.slice(-n); for (const l of g) l.reihe = g[0]; }
+    // Was würde zurückgenommen? { type, n } oder null
+    ruecknahme() {
+      const alle = (this.letzter || []).filter(l => this.s.tick - l.tick <= TT / 2 && (!l.id || this.finde(l.id))), l = alle[alle.length - 1];
+      return l ? { type: l.type, n: l.reihe ? alle.filter(x => x.reihe === l.reihe).length : 1 } : null;
+    }
+    nimmZurueck() {
+      const r = this.ruecknahme(); if (!r) return { ok: false, why: 'Nichts zum Zurücknehmen.' };
+      let preis = 0; for (let i = 0; i < r.n; i++) preis += this.rueckgaengig().preis || 0;
+      return { ok: true, preis, ...r };
+    }
+    // Einzelnen Bauschritt zurücknehmen: volles Geld, solange er keinen halben Tag alt ist.
     rueckgaengig() {
       const l = (this.letzter || []).pop(), s = this.s;
       if (!l || s.tick - l.tick > TT / 2) { this.letzter = []; return { ok: false, why: 'Nichts mehr zum Zurücknehmen.' }; }

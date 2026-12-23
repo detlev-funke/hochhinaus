@@ -57,11 +57,13 @@
     if (spiel.laune() < 50) return 'Die Laune ist im Keller. Klick Räume an, dort steht der Grund.';
     return '';
   }
+  const bauName = r => (r.n > 1 ? r.n + '× ' : '') + B[r.type].name;
   function frisch(alles) {
     if (titel) return; const s = spiel.s;
     setze($('geld'), geld(s.geld)); $('geld').className = s.geld < 0 ? 'minus' : ''; setze($('datum'), `${D.WOCHENTAGE[spiel.wochentag]}, ${D.JAHRESZEITEN[spiel.jahreszeit]}`);
     const m = Math.floor(spiel.stunde * 60 / 10) * 10; setze($('uhr'), `Tag ${spiel.tag + 1}, ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); setze($('leute'), String(spiel.leute())); setze($('laune'), Math.round(spiel.laune()) + ' %');
     if (alles) {
+      const u = spiel.ruecknahme(); $('b-undo').disabled = !u; $('undo-was').hidden = !u; if (u) setze($('undo-was'), bauName(u));
       const z = spiel.zielStand(), t = tipp();
       setzeHtml($('ziele'), `<button data-tun="ziele" aria-label="Ziele ein- oder ausklappen"><small>${s.rang < 5 ? `Rang ${s.rang} von 5` : 'Höchster Rang'}</small><b>${D.RAENGE[s.rang].name}</b></button>${z.length ? `<ul>${z.map(x => `<li class="${x.ok ? 'ok' : ''}"><span>${x.text}</span><b style="font:inherit">${x.soll > 1 ? Math.min(x.ist, x.soll) + '/' + x.soll : x.ok ? 'da' : 'fehlt'}</b><i style="--w:${Math.min(100, x.ist / x.soll * 100)}%"></i></li>`).join('')}</ul>` : ''}${s.ereignis ? `<p>Gerade: <strong>${esc(s.ereignis.name)}</strong></p>` : ''}${t ? `<div class="tipp">${t}</div>` : ''}`);
       infos(); document.querySelectorAll('#bauliste button').forEach(b => { const x = B[b.dataset.bau]; b.classList.toggle('zu', x.rang > s.rang); });
@@ -100,7 +102,7 @@
   // ---------- Baumenü ----------
   const GRUPPEN = { miete: 'Vermieten', gewerbe: 'Lokale & Läden', verkehr: 'Verkehr', garage: 'Tiefgarage', technik: 'Technik' };
   function baumenue() {
-    $('werkzeuge').innerHTML = Object.entries(GRUPPEN).map(([k, n]) => `<button data-gruppe="${k}" class="${k === gruppe ? 'an' : ''}">${n}</button>`).join('') + `<span class="luecke"></span><select id="sicht" aria-label="Übersicht einblenden"><option value="">Normale Ansicht</option><option value="laune">Laune zeigen</option><option value="geld">Ertrag zeigen</option><option value="abnutz">Abnutzung zeigen</option><option value="warte">Wartefrust zeigen</option></select><button data-tun="zurueck" title="Letzten Bau zurücknehmen (Strg+Z)">Rückgängig</button><button data-werkzeug="abriss" class="${werkzeug === 'abriss' ? 'an' : ''}" title="Abriss (X)">Abriss</button>`;
+    $('werkzeuge').innerHTML = Object.entries(GRUPPEN).map(([k, n]) => `<button data-gruppe="${k}" class="${k === gruppe ? 'an' : ''}">${n}</button>`).join('') + `<span class="luecke"></span><select id="sicht" aria-label="Übersicht einblenden"><option value="">Normale Ansicht</option><option value="laune">Laune zeigen</option><option value="geld">Ertrag zeigen</option><option value="abnutz">Abnutzung zeigen</option><option value="warte">Wartefrust zeigen</option></select><button data-werkzeug="abriss" class="${werkzeug === 'abriss' ? 'an' : ''}" title="Abriss (X)">Abriss</button>`;
     $('sicht').value = sicht || '';
     $('bauliste').innerHTML = Object.entries(B).filter(([, b]) => b.gruppe === gruppe).map(([k, b]) => `<button data-bau="${k}" class="${werkzeug === k ? 'an' : ''} ${b.rang > spiel.s.rang ? 'zu' : ''}" title="${esc(b.info)}"><canvas width="252" height="100"></canvas><span>${b.name}</span><small>${b.rang > spiel.s.rang ? 'ab ' + D.RAENGE[b.rang].name : k === 'lift' ? geld(b.preis) + ' + Etagen' : k === 'platte' ? `${D.PLATTE_OBEN} T je Feld` : geld(b.preis)}</small></button>`).join('');
     document.querySelectorAll('#bauliste button').forEach(b => bild.symbol(b.firstChild, b.dataset.bau));
@@ -127,6 +129,7 @@
     if (werkzeug === 'abriss') { if (q.ziel) reisse(q.ziel); else { const r = spiel.abrissEtage(q.f); if (r.ok) { K.spiel('abriss'); notiere('Etage abgerissen: ' + q.f); } else if (spiel.s.etagen[q.f]) toast(r.why); } return; }
     let n = 0, summe = 0, warum = '';
     for (const s of q.schritte) { const r = spiel.baue(...s); if (!r.ok) { warum = r.why; if (n || q.schritte.length < 2) break; continue; } n++; summe += r.preis; zahlen.push({ x: s[2] + (B[s[0]].w / 2), f: s[1], text: '−' + geld(r.preis), farbe: '#ffd36b', rest: 1.6 }); }
+    if (n > 1) spiel.buendle(n);
     if (n) { K.spiel('bau'); notiere(`Gebaut: ${n}× ${B[werkzeug].name}, ${etage(q.schritte[0][1])}, Feld ${q.schritte[0][2]} (${geld(summe)})`); } else { K.spiel('nein'); toast(warum, 'schlecht'); notiere('Bau abgelehnt: ' + warum); }
     frisch(true);
   }
@@ -233,7 +236,7 @@
     zu: schliesse, weiter: () => { schliesse(); setzeTempo(vorPause); }, ziele: () => $('ziele').classList.toggle('zu'), abwahl: () => { wahl = null; frisch(true); }, abriss: () => { const d = spiel.finde(wahl); if (d) reisse(d); }, lokal: () => lokal(spiel.finde(wahl), true),
     lokalfertig: () => { const u = spiel.finde(entwurf.id), r = spiel.gestalte(u, entwurf.plan, entwurf.name.trim() || u.name); if (!r.ok) return toast(r.why, 'schlecht'); K.spiel('bau'); notiere(`Lokal umgebaut: ${u.name} (${geld(r.preis)})`); schliesse(); frisch(true); },
     reno: () => { const u = spiel.finde(wahl), r = spiel.renoviere(u); r.ok ? K.spiel('bau') : toast(r.why, 'schlecht'); notiere('Renoviert: ' + u.name); frisch(true); }, mietealle: () => { const u = spiel.finde(wahl); spiel.s.bauten.forEach(x => { if (x.type === u.type) x.miete = u.miete; }); toast(`Miete „${D.MIETEN[u.miete].name}“ gilt jetzt für alle: ${B[u.type].name}.`); notiere('Miete für alle: ' + u.type); },
-    zurueck: () => { const r = spiel.rueckgaengig(); r.ok ? (K.spiel('klick'), toast(`Zurückgenommen, ${geld(r.preis)} erstattet.`)) : toast(r.why); notiere('Rückgängig'); frisch(true); },
+    zurueck: () => { const r = spiel.nimmZurueck(); r.ok ? (K.spiel('klick'), toast(`${bauName(r)} zurückgenommen, ${geld(r.preis)} erstattet.`)) : toast(r.why); notiere('Rückgängig: ' + (r.ok ? bauName(r) : 'nichts')); geist = null; frisch(true); },
     sichern: () => { sichere(true); schliesse(); }, export: async () => { const t = JSON.stringify(spiel.s); try { await navigator.clipboard.writeText(t); toast('Spielstand kopiert. Füge ihn irgendwo ein, um ihn aufzuheben.', 'gut'); schliesse(); } catch { oeffne('Spielstand', kopf('Spielstand kopieren') + '<p>Markiere alles und kopiere es.</p><textarea id="exporttext" readonly></textarea>'); $('exporttext').value = t; $('exporttext').select(); } },
     import: importDialog, importlos: () => { try { const s = lade($('importtext').value); schliesse(); los(s); baumenue(); toast('Spielstand geladen.', 'gut'); } catch { toast('Das ist kein gültiger Spielstand.', 'schlecht'); } }, titel: () => { sichere(); schliesse(); zumTitel(); },
     klang: () => { K.effekte(!K.effekte()); menue(); }, musik: () => { K.musik(!K.musik()); menue(); }, meine, schluessel: () => { berichte.setzeSchluessel($('b-schl').value); zeigeZiel(); }, schluesselweg: () => { berichte.setzeSchluessel(''); zeigeZiel(); },
@@ -274,6 +277,7 @@
       if (jetzt - sek > 250) { sek = jetzt; frisch(true); }
     } catch (e) { if (kaputt++ < 5) { auf.merkeFehler(e.stack || e.message); console.error(e); } if (kaputt === 1) toast('Da ist etwas schiefgegangen. Bitte auf „Melden“ drücken, der Fehler ist schon vermerkt.', 'schlecht'); }
   }
+  const dockHoehe = new ResizeObserver(() => document.body.style.setProperty('--dock', $('dock').offsetHeight + 'px')); dockHoehe.observe($('dock'));
   addEventListener('resize', () => bild.masse()); document.addEventListener('visibilitychange', () => { if (document.hidden) sichere(); }); addEventListener('pagehide', () => sichere());
   $('ziele').classList.toggle('zu', innerWidth <= 640);
   const boot = d => { zumTitel(); if (d?.stand) try { los(lade(JSON.stringify(d.stand))); } catch { /* dann eben das Titelbild */ } baumenue(); setzeTempo(titel ? 1 : tempo); requestAnimationFrame(runde); };

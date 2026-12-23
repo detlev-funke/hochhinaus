@@ -63,7 +63,15 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   assert.deepEqual(await m.evaluate(() => geteilt[1]), [['aufnahme.jpg', 'image/jpeg', true], ['spielstand.txt', 'text/plain', true], ['bericht.txt', 'text/plain', true]]); await m.tap('dialog header button');
 
   };
-  await Promise.all([neuesHaus(), artefakt(), handy()]);
+  // --- Rückgängig-Knopf am Handy ---
+  const undo = async () => {
+  const u = await neu({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }); await u.tap('#t-neu'); assert.ok(await u.isDisabled('#b-undo'));
+  await u.tap('[data-gruppe=verkehr]'); await u.tap('[data-bau=lift]'); await ziehe(u, 41.5, 0, 41.5, 3); const vor = await stand(u);
+  await u.tap('[data-gruppe=miete]'); await u.tap('[data-bau=nest]'); await ziehe(u, 45, 1, 53, 1); assert.equal((await stand(u)).typen.length, 3); await u.waitForSelector('#undo-was:text("3× Nest")'); await foto(u, 'undo');
+  const k = await u.locator('#b-undo').boundingBox(); assert.ok(k.x >= 0 && k.x + k.width <= 390 && k.height >= 44); await u.tap('#b-undo'); assert.deepEqual(await stand(u), vor); await u.tap('#b-undo'); assert.equal((await stand(u)).lifte.length, 0); assert.ok(await u.isDisabled('#b-undo'));
+  await u.tap('[data-gruppe=verkehr]'); await u.tap('[data-bau=lift]'); await ziehe(u, 41.5, 0, 41.5, 3); await u.keyboard.press('Escape'); await u.touchscreen.tap(...await punkt(u, 41.5, 1)); await u.waitForSelector('#info h2'); await u.waitForTimeout(300); const i = await u.locator('#info').boundingBox(), b = await u.locator('#b-undo').boundingBox(); assert.ok(i.y + i.height <= b.y, 'Infofenster verdeckt Rückgängig'); await foto(u, 'undo-info');
+  };
+  await Promise.all([neuesHaus(), artefakt(), handy(), undo()]);
 
   // --- Tempo mit großem Haus, allein gemessen ---
   const g = await neu({ viewport: { width: 1280, height: 800 } }); await g.click('#t-turm'); await g.keyboard.press('3'); await g.waitForTimeout(800);

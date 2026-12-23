@@ -34,6 +34,13 @@ test('Rückgängig stellt Geld und Etagen exakt wieder her', () => {
   assert.equal(JSON.stringify([g.s.geld, g.s.etagen, g.s.bauten, g.s.lifte]), vor);
   assert.equal(g.rueckgaengig().ok, false);
 });
+test('Eine gezogene Reihe wird mit einem Schritt zurückgenommen', () => {
+  const g = new Spiel(); g.baue('nest', 1, 30); const geld = g.s.geld;
+  g.baue('nest', 1, 34); g.baue('nest', 1, 38); g.baue('nest', 1, 42); g.buendle(3);
+  assert.deepEqual(g.ruecknahme(), { type: 'nest', n: 3 }); assert.ok(g.nimmZurueck().ok);
+  assert.equal(g.s.geld, geld); assert.equal(g.s.bauten.length, 1); assert.deepEqual(g.s.etagen[1], [30, 34]);
+  assert.deepEqual(g.ruecknahme(), { type: 'nest', n: 1 }); laufe(g, 0.6); assert.equal(g.ruecknahme(), null);
+});
 test('Wege führen über Treppe und Aufzug, gesperrte Halte zählen nicht', () => {
   const g = new Spiel(); g.baue('lift', 0, 40, 6);
   for (let f = 1; f <= 6; f++) g.baue('platte', f, 34, null, 42);

@@ -46,6 +46,7 @@ svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 @keyframes rein { from { opacity: 0; transform: translateY(-10px); } }
 
 #dock { position: fixed; left: 0; right: 0; bottom: 0; background: var(--tief); padding: 9px 14px 11px; box-shadow: 0 -3px 0 #07262d66; }
+#b-undo { position: absolute; left: 14px; bottom: calc(100% + 10px); display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 15px 6px 12px; background: var(--text); color: var(--tiefer); text-align: left; line-height: 1.1; box-shadow: 0 3px 0 #07262d66; } #b-undo:hover { background: #fff; } #b-undo:disabled { opacity: 1; background: #0f4650cc; color: #8fb9bc; box-shadow: none; } #b-undo svg { width: 22px; height: 22px; flex: none; } #b-undo small { color: inherit; font-weight: 700; }
 #werkzeuge { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px -3px 5px; } #werkzeuge button { flex: none; padding: 7px 13px; min-height: 38px; } #werkzeuge .luecke { flex: 1; } #werkzeuge select { width: auto; flex: none; padding: 5px 9px; font-weight: 700; }
 #bauliste { display: flex; gap: 8px; overflow-x: auto; padding: 3px; margin: 0 -3px; min-height: 104px; }
 #bauliste button { flex: 0 0 136px; padding: 5px 5px 7px; text-align: left; font-size: 14px; line-height: 1.15; background: var(--tiefer); border: 2px solid transparent; } #bauliste button:hover { background: #0d3e48; } #bauliste button.an { border-color: var(--koralle); color: var(--text); background: #155a66; }
@@ -71,7 +72,7 @@ textarea { min-height: 92px; resize: vertical; } details { margin-top: 10px; } s
 @media (max-width: 640px) {
   #leiste { gap: 4px 10px; padding: 6px 9px; flex-wrap: wrap; } .nurbreit { display: none; } #zeit { min-width: 0; } #zeit b, #leiste b { font-size: 16px; } #b-bericht { margin-left: auto; } #tempo { margin-left: 0; order: 5; width: 100%; } #tempo button { flex: 1; height: 36px; min-height: 36px; }
   #ziele { top: 112px; left: 9px; width: 200px; padding: 9px 12px; } #ziele .tipp { margin: 9px -12px -9px; padding: 8px 12px 10px; font-size: 14px; } #meldungen { top: 114px; }
-  #info { top: auto; bottom: 176px; left: 9px; right: 9px; width: auto; max-height: 46%; } #dock { padding: 7px 9px 9px; } #bauliste button { flex-basis: 118px; } .zwei { grid-template-columns: minmax(0, 1fr); } .werte { grid-template-columns: 1fr 1fr; }
+  #b-undo { left: 9px; } #info { top: auto; bottom: calc(var(--dock, 190px) + 66px); left: 9px; right: 9px; width: auto; max-height: 42%; } #dock { padding: 7px 9px 9px; } #bauliste button { flex-basis: 118px; } .zwei { grid-template-columns: minmax(0, 1fr); } .werte { grid-template-columns: 1fr 1fr; }
   #titel { align-items: end; background: linear-gradient(0deg, #0a323bf7 55%, #0a323b00); } #titel button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
