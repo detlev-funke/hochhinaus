@@ -1,0 +1,71 @@
+// Durchlauf im echten Browser: node test/browser.js [Ordner für Bilder]
+const { chromium } = require('playwright'), assert = require('node:assert'), path = require('node:path'), fs = require('node:fs');
+const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = process.argv[2];
+(async () => {
+  const b = await chromium.launch(), fehler = [];
+  const neu = async (opt, vorher) => { const c = await b.newContext({ acceptDownloads: true, ...opt }), p = await c.newPage(); p.on('pageerror', e => fehler.push(e.message)); if (vorher) await p.addInitScript(vorher); await p.goto(seite); await p.waitForTimeout(600); return p; };
+  const foto = (p, n) => aus && p.screenshot({ path: path.join(aus, n + '.png') });
+  const punkt = (p, x, f) => p.evaluate(([x, f]) => { const q = HH.bild.schirm(x, f); return [q.x, q.y + 20 * HH.bild.blick.z]; }, [x, f]);
+  const ziehe = async (p, x, f, x2, f2) => { await p.mouse.move(...await punkt(p, x, f)); await p.mouse.down(); await p.mouse.move(...await punkt(p, x2, f2), { steps: 5 }); await p.mouse.up(); };
+  const stand = p => p.evaluate(() => ({ geld: HH.spiel.s.geld, typen: HH.spiel.s.bauten.map(u => u.type), lifte: HH.spiel.s.lifte.map(l => [l.x, l.b, l.t]) }));
+
+  // --- Neues Haus nur mit der Maus, dann Berichte ohne und mit GitHub-Schlüssel ---
+  const neuesHaus = async () => {
+  const p = await neu({ viewport: { width: 1280, height: 800 } });
+  await p.fill('#hausname', 'Testhaus <b>'); await p.click('#t-neu');
+  await p.click('[data-gruppe=verkehr]'); await p.click('[data-bau=lift]'); await ziehe(p, 41.5, 0, 41.5, 4);
+  assert.deepEqual((await stand(p)).lifte, [[40, 0, 4]]);
+  await p.click('[data-gruppe=miete]'); await p.click('[data-bau=kontor]'); await ziehe(p, 46, 1, 52, 1);
+  await p.click('[data-bau=nest]'); await ziehe(p, 45, 2, 53, 2);
+  await p.click('[data-gruppe=gewerbe]'); await p.click('[data-bau=lokalS]'); await ziehe(p, 34, 0, 34, 0);
+  assert.deepEqual((await stand(p)).typen, ['kontor', 'kontor', 'nest', 'nest', 'nest', 'lokalS']); await foto(p, 'neu');
+  const vor = (await stand(p)).geld; await ziehe(p, 34, 1, 34, 1); await p.keyboard.press('Control+z'); assert.equal((await stand(p)).geld, vor);
+  await p.keyboard.press('Escape');
+  // Lokal gestalten
+  await p.mouse.click(...await punkt(p, 34, 0)); await p.click('[data-tun=lokal]');
+  await p.click('[data-platz="1"]'); await p.click('[data-modul=aquarium]'); await p.click('[data-kueche=fein]'); await p.click('[data-tapete="4"]'); await p.fill('#lokalname', 'Zur Probe'); await p.waitForTimeout(200); await foto(p, 'lokal');
+  await p.click('[data-tun=lokalfertig]'); const plan = await p.evaluate(() => { const u = HH.spiel.s.bauten.find(u => u.plan); return [u.name, u.plan.module[1], u.plan.kueche]; }); assert.deepEqual(plan, ['Zur Probe', 'aquarium', 'fein']);
+  // Aufzug ausbauen
+  await p.mouse.click(...await punkt(p, 41.5, 3)); await p.click('[data-lift=plus]'); await p.click('[data-halt="3"]'); await foto(p, 'aufzug');
+  assert.deepEqual(await p.evaluate(() => [HH.spiel.s.lifte[0].kabinen.length, HH.spiel.s.lifte[0].aus]), [2, [3]]);
+  await p.click('#b-geld'); await p.keyboard.press('Escape'); await p.keyboard.press('3');
+
+  // --- Bericht ohne Schlüssel: Dateien und vorausgefülltes Issue ---
+  await p.waitForTimeout(36000);
+  const geladen = []; p.on('download', d => geladen.push(d)); await p.click('#b-bericht'); await p.waitForSelector('#berichtform');
+  const film = await p.evaluate(async () => { const v = document.querySelector('dialog video'); if (v.readyState < 2) await new Promise(r => v.onloadeddata = r); const d = v.duration; v.pause(); v.currentTime = 20; await new Promise(r => v.onseeked = r); return { d, w: v.videoWidth, t: v.currentTime }; });
+  assert.ok(film.d >= 27 && film.d <= 33, 'Videolänge ' + film.d); assert.equal(film.w, 960); assert.ok(Math.abs(film.t - 20) < 0.3); await foto(p, 'bericht');
+  await p.fill('#b-titel', 'Aufzug hängt'); await p.fill('#b-text', 'Er steht.'); await p.click('#b-los'); await p.waitForSelector('dialog a[href*="issues/new"]'); await p.waitForTimeout(500);
+  assert.equal(geladen.length, 2); const datei = await geladen[0].path(); if (aus) fs.copyFileSync(datei, path.join(aus, 'aufnahme.webm')); console.log('Video:', film.d.toFixed(1), 's,', Math.round(fs.statSync(datei).size / 1000), 'KB');
+  const st = JSON.parse(fs.readFileSync(await geladen[1].path())); assert.ok(st.jetzt.tick - st.vorher.tick > 1000);
+  await p.click('dialog [data-tun=zu]');
+  // Speichern und Weiterspielen
+  await p.click('#b-menue'); await p.click('[data-tun=sichern]'); await p.reload(); await p.waitForTimeout(500); await p.click('#t-weiter'); assert.equal(await p.evaluate(() => HH.spiel.s.name), 'Testhaus <b>');
+
+  // --- Bericht mit GitHub-Schlüssel, GitHub ist nachgestellt ---
+  const rufe = []; await p.context().route('https://api.github.com/**', r => { const q = r.request(), u = q.url().replace(/.*simtower/, ''); rufe.push([q.method(), u, q.postDataJSON()]); if (q.method() === 'GET' && u.endsWith('/berichte')) return r.fulfill({ status: 404, json: {} }); return r.fulfill({ status: q.method() === 'GET' ? 200 : 201, headers: { 'access-control-allow-origin': '*' }, json: { default_branch: 'main', object: { sha: 'abc' }, content: { html_url: 'https://github.com/x' }, number: 7, html_url: 'https://github.com/x/issues/7' } }); });
+  await p.evaluate(() => HH.berichte.setzeSchluessel('github_pat_test')); await p.waitForTimeout(1500); await p.keyboard.press('r'); await p.fill('#b-titel', 'Idee'); await p.click('[data-bart=Idee]'); await p.click('#b-los'); await p.waitForSelector('text=Issue #7');
+  assert.deepEqual(rufe.map(r => r[0]), ['GET', 'GET', 'GET', 'POST', 'PUT', 'PUT', 'POST']); assert.equal(rufe[6][2].title, '[Idee] Idee'); assert.equal(rufe[4][2].branch, 'berichte'); await p.click('dialog [data-tun=zu]');
+
+  };
+  // --- Als Artefakt: Datenbank nachgestellt; erst scheitert der Versand, der Text muss stehen bleiben ---
+  const artefakt = async () => {
+  const a = await neu({ viewport: { width: 760, height: 800 } }, () => { window.ab = {}; let n = 0; window.claude = { use: async w => w === 'db' ? { doc: k => ({ set: async v => { if (!n++) throw new Error('offline'); ab[k] = v; } }), collection: () => ({ orderBy: () => ({ limit: () => ({ get: async () => ({ docs: Object.values(ab).map(d => ({ data: () => d })) }) }) }) }) } : { upload: async x => ({ id: 'id' + x.size }) } }; });
+  await a.click('#t-turm'); await a.waitForTimeout(2500); await foto(a, 'schmal'); await a.click('#b-bericht'); await a.fill('#b-titel', '<img src=x onerror=alert(1)>'); await a.click('#b-los'); await a.waitForSelector('text=Nicht abgeschickt: offline'); await a.click('#b-los'); await a.waitForSelector('text=samt Aufnahme');
+  const ab = await a.evaluate(() => Object.values(window.ab)[0]); assert.deepEqual(ab.anhang.map(x => x.was), ['Video', 'Spielstand']); await a.click('dialog [data-tun=zu]'); await a.click('#b-menue'); await a.click('[data-tun=meine]'); await a.waitForSelector('.bericht'); assert.equal(await a.locator('.bericht img').count(), 0);
+
+  };
+  // --- Ohne WebCodecs: Bilderbogen; dazu Handy mit Fingerbedienung ---
+  const handy = async () => {
+  const m = await neu({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }, () => { delete window.VideoEncoder; }); await foto(m, 'handy-titel');
+  await m.click('#t-turm'); await m.waitForTimeout(3500); await foto(m, 'handy'); assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await m.tap('#b-bericht'); await m.waitForSelector('dialog img.bogen'); await foto(m, 'handy-bericht'); await m.tap('dialog header button');
+
+  };
+  await Promise.all([neuesHaus(), artefakt(), handy()]);
+
+  // --- Tempo mit großem Haus, allein gemessen ---
+  const g = await neu({ viewport: { width: 1280, height: 800 } }); await g.click('#t-turm'); await g.keyboard.press('3'); await g.waitForTimeout(800);
+  const ms = await g.evaluate(() => { let t = performance.now(); for (let i = 0; i < 60; i++) HH.bild.male(HH.spiel, { zeit: i }); const male = (performance.now() - t) / 60; t = performance.now(); for (let i = 0; i < 4800; i++) { HH.spiel.schritt(); if (HH.spiel.s.wahl) HH.spiel.entscheideWahl(0); } return { male, tag: performance.now() - t }; }); console.log('Bild zeichnen', ms.male.toFixed(1), 'ms, ein Spieltag', ms.tag.toFixed(0), 'ms');
+  for (const w of ['laune', 'geld', 'abnutz', 'warte']) await g.selectOption('#sicht', w); await g.selectOption('#sicht', 'laune'); await g.waitForTimeout(300); await foto(g, 'laune');
+  assert.deepEqual(fehler, []); assert.deepEqual(await g.evaluate(() => HH.auf.fehler), []); console.log('Alles in Ordnung.'); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

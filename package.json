@@ -1,2 +1,10 @@
-{ "name": "hochhinaus", "version": "1.0.0", "private": true, "description": "Hochhaus-Aufbauspiel für den Browser",
-  "scripts": { "test": "node --test", "start": "node server.js" } }
+{
+  "name": "hochhinaus",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hochhaus-Aufbauspiel für den Browser",
+  "scripts": {
+    "test": "node --test test/sim.test.js",
+    "test:browser": "node test/browser.js"
+  }
+}

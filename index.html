@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Hochhinaus</title>
+<meta name="claude:search" content="Hochhinaus is a browser game about building and running a harbour high-rise for birds who are too lazy to fly. The player stacks flats, offices, restaurants, shops and underground parking, plans lifts, designs restaurant interiors and collects rent. Hand-drawn side view with day, night and seasons. A tower management and building simulation, in German, with a button that records the last 30 seconds for bug reports.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/stil.css">
+</head>
+<body>
+<canvas id="bild" aria-label="Spielfeld: das Hochhaus im Hafen"></canvas>
+
+<header id="leiste">
+  <button id="b-geld" title="Finanzen (F)"><small>Kasse</small><b id="geld"></b></button>
+  <div id="zeit"><small id="datum"></small><b id="uhr"></b></div>
+  <div class="nurbreit"><small>Vögel</small><b id="leute"></b></div>
+  <div class="nurbreit"><small>Laune</small><b id="laune"></b></div>
+  <div id="tempo" role="group" aria-label="Geschwindigkeit">
+    <button data-tempo="0" title="Pause (Leertaste)" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h4v14H5zM11 3h4v14h-4z"/></svg></button>
+    <button data-tempo="1" title="Normal (1)" aria-label="Normales Tempo"><svg viewBox="0 0 20 20"><path d="M6 3l10 7-10 7z"/></svg></button>
+    <button data-tempo="3" title="Schnell (2)" aria-label="Schnell"><svg viewBox="0 0 20 20"><path d="M2 4l8 6-8 6zM10 4l8 6-8 6z"/></svg></button>
+    <button data-tempo="10" title="Sehr schnell (3)" aria-label="Sehr schnell"><svg viewBox="0 0 20 20"><path d="M1 5l5 5-5 5zM7 5l5 5-5 5zM13 5l5 5-5 5z"/></svg></button>
+  </div>
+  <button id="b-bericht" title="Problem oder Idee melden, mit den letzten 30 Sekunden als Video (R)"><i></i><span>Melden</span></button>
+  <button id="b-menue" aria-label="Menü" title="Menü"><svg viewBox="0 0 20 20"><path d="M2 4h16v2.4H2zM2 9h16v2.4H2zM2 14h16v2.4H2z"/></svg></button>
+</header>
+
+<aside id="ziele"></aside>
+<section id="info" aria-live="off" hidden></section>
+<div id="meldungen" role="status"></div>
+
+<nav id="dock">
+  <div id="werkzeuge"></div>
+  <div id="bauliste"></div>
+</nav>
+
+<section id="titel">
+  <div>
+    <h1>Hochhinaus</h1>
+    <p>Ein Hochhaus am Hafen für Vögel, die zu faul zum Fliegen sind. Vermiete Nester und Kontore, plane Aufzüge und Tiefgaragen, richte Lokale ein und zünde am Ende das Leuchtfeuer auf dem Dach an.</p>
+    <label for="hausname">Name deines Hauses</label>
+    <input id="hausname" maxlength="26" value="Haus Hochhinaus" autocomplete="off">
+    <div class="knoepfe">
+      <button id="t-weiter" class="haupt" hidden>Weiterspielen</button>
+      <button id="t-neu" class="haupt">Neues Haus bauen</button>
+      <button id="t-turm">Mit fertigem Turm starten</button>
+    </div>
+  </div>
+</section>
+
+<dialog id="dialog"></dialog>
+
+<script src="js/daten.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/zeichnen.js"></script>
+<script src="js/klang.js"></script>
+<script src="js/aufnahme.js"></script>
+<script src="js/berichte.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
