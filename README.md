@@ -24,9 +24,9 @@ Wohin der Bericht geht:
 
 - **Als claude.ai-Artefakt:** in die Datenbank der Seite, Sammlung `berichte`, Video und Spielstand als Anhang.
 - **Mit GitHub-Schlüssel:** als Issue in dieses Repo, Dateien im Zweig `berichte`. Den Schlüssel trägt man einmal im Formular ein (Fine-grained Token nur für dieses Repo, Schreibrecht auf Issues und Contents). Er liegt nur im eigenen Browser.
-- **Ohne Schlüssel:** Dateien werden heruntergeladen, ein ausgefülltes GitHub-Issue öffnet sich zum Hineinziehen.
+- **Sonst, ganz ohne Konto:** über das Teilen-Menü des Geräts (WhatsApp, Mail und so weiter). Wo es das nicht gibt, werden die Dateien zum Weitergeben gespeichert. Wer ein GitHub-Konto hat, kann danach ein vorausgefülltes Issue öffnen.
 
-Zum Nachstellen: Menü, „Spielstand laden“, `spielstand.json` aus dem Bericht wählen. Das Spiel startet 30 Sekunden vor der Meldung.
+Zum Nachstellen: Menü, „Spielstand laden“, `spielstand.txt` aus dem Bericht wählen. Das Spiel startet 30 Sekunden vor der Meldung.
 
 Browser ohne WebCodecs liefern statt des Videos einen Bilderbogen. Fenster und Dialoge sind im Video nicht zu sehen, stehen aber in der Statuszeile und im Aktionsprotokoll.
 

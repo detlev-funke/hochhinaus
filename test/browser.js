@@ -30,13 +30,13 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   assert.deepEqual(await p.evaluate(() => [HH.spiel.s.lifte[0].kabinen.length, HH.spiel.s.lifte[0].aus]), [2, [3]]);
   await p.click('#b-geld'); await p.keyboard.press('Escape'); await p.keyboard.press('3');
 
-  // --- Bericht ohne Schlüssel: Dateien und vorausgefülltes Issue ---
+  // --- Bericht ohne Schlüssel und ohne Teilen-Menü: Dateien ---
   await p.waitForTimeout(36000);
   const geladen = []; p.on('download', d => geladen.push(d)); await p.click('#b-bericht'); await p.waitForSelector('#berichtform');
   const film = await p.evaluate(async () => { const v = document.querySelector('dialog video'); if (v.readyState < 2) await new Promise(r => v.onloadeddata = r); const d = v.duration; v.pause(); v.currentTime = 20; await new Promise(r => v.onseeked = r); return { d, w: v.videoWidth, t: v.currentTime }; });
   assert.ok(film.d >= 27 && film.d <= 33, 'Videolänge ' + film.d); assert.equal(film.w, 960); assert.ok(Math.abs(film.t - 20) < 0.3); await foto(p, 'bericht');
   await p.fill('#b-titel', 'Aufzug hängt'); await p.fill('#b-text', 'Er steht.'); await p.click('#b-los'); await p.waitForSelector('dialog a[href*="issues/new"]'); await p.waitForTimeout(500);
-  assert.equal(geladen.length, 2); const datei = await geladen[0].path(); if (aus) fs.copyFileSync(datei, path.join(aus, 'aufnahme.webm')); console.log('Video:', film.d.toFixed(1), 's,', Math.round(fs.statSync(datei).size / 1000), 'KB');
+  assert.equal(geladen.length, 3); assert.match(fs.readFileSync(await geladen[2].path(), 'utf8'), /Aufzug hängt[\s\S]*Er steht/); const datei = await geladen[0].path(); if (aus) fs.copyFileSync(datei, path.join(aus, 'aufnahme.webm')); console.log('Video:', film.d.toFixed(1), 's,', Math.round(fs.statSync(datei).size / 1000), 'KB');
   const st = JSON.parse(fs.readFileSync(await geladen[1].path())); assert.ok(st.jetzt.tick - st.vorher.tick > 1000);
   await p.click('dialog [data-tun=zu]');
   // Speichern und Weiterspielen
@@ -57,8 +57,10 @@ const seite = 'file://' + path.resolve(__dirname, '../index.html'), aus = proces
   };
   // --- Ohne WebCodecs: Bilderbogen; dazu Handy mit Fingerbedienung ---
   const handy = async () => {
-  const m = await neu({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }, () => { delete window.VideoEncoder; }); await foto(m, 'handy-titel');
-  await m.click('#t-turm'); await m.waitForTimeout(3500); await foto(m, 'handy'); assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await m.tap('#b-bericht'); await m.waitForSelector('dialog img.bogen'); await foto(m, 'handy-bericht'); await m.tap('dialog header button');
+  const m = await neu({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }, () => { delete window.VideoEncoder; window.geteilt = []; navigator.canShare = () => true; navigator.share = async d => { if (!navigator.userActivation.isActive) throw new Error('kein Klick'); geteilt.push(d.files.map(f => [f.name.replace(/^.*?-.*?-/, ''), f.type, f.size > 0])); if (geteilt.length < 2) throw new DOMException('zu', 'AbortError'); }; }); await foto(m, 'handy-titel');
+  await m.click('#t-turm'); await m.waitForTimeout(3500); await foto(m, 'handy'); assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await m.tap('#b-bericht'); await m.waitForSelector('dialog img.bogen'); await foto(m, 'handy-bericht');
+  await m.fill('#b-titel', 'Vom Handy'); await m.tap('#b-los'); await m.waitForSelector('text=Teilen abgebrochen'); assert.equal(await m.inputValue('#b-titel'), 'Vom Handy'); await foto(m, 'handy-teilen'); await m.tap('#b-los'); await m.waitForSelector('text=Der Bericht ist geteilt');
+  assert.deepEqual(await m.evaluate(() => geteilt[1]), [['aufnahme.jpg', 'image/jpeg', true], ['spielstand.txt', 'text/plain', true], ['bericht.txt', 'text/plain', true]]); await m.tap('dialog header button');
 
   };
   await Promise.all([neuesHaus(), artefakt(), handy()]);

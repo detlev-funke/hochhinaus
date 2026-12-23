@@ -1,7 +1,7 @@
 // Versand der Problemberichte. Drei Wege, je nachdem, wo das Spiel läuft:
 //   claude – als Artefakt: Bericht in die Datenbank der Seite, Video und Spielstand als Anhänge
 //   github – sonst, wenn ein Zugangsschlüssel hinterlegt ist: Issue im Repo, Dateien im Zweig „berichte“
-//   datei  – sonst: Dateien herunterladen und ein vorausgefülltes Issue öffnen
+//   teilen – sonst: Teilen-Menü des Geräts (WhatsApp, Mail …), ersatzweise Dateien speichern. Braucht kein Konto.
 (function (root) {
   const REPO = 'detlev-funke/hochhinaus', ZWEIG = 'berichte', SCHL = 'hochhinaus-github';
   const merk = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ohne Speicher eben nur für diese Sitzung */ } } };
@@ -12,7 +12,7 @@
       this.schluessel = merk.get(SCHL); this.db = null; this.assets = null; this.artefakt = !!root.claude?.use;
       if (this.artefakt) { root.claude.use('db').then(d => { this.db = d; this.bereit?.(); }).catch(() => {}); root.claude.use('assets').then(a => this.assets = a).catch(() => {}); }
     }
-    get weg() { return this.db ? 'claude' : this.artefakt ? 'keiner' : this.schluessel ? 'github' : 'datei'; }
+    get weg() { return this.db ? 'claude' : this.artefakt ? 'keiner' : this.schluessel ? 'github' : 'teilen'; }
     setzeSchluessel(k) { this.schluessel = k.trim(); merk.set(SCHL, this.schluessel); }
 
     text(b, links = '') {
@@ -20,11 +20,11 @@
         b.technik ? '### Spiel und Gerät\n```\n' + b.technik + '\n```' : '', b.protokoll ? '### Letzte Aktionen\n```\n' + b.protokoll + '\n```' : ''].filter(Boolean).join('\n\n');
     }
     // b: { titel, text, art, wichtig, technik, protokoll, dateien: [{ name, blob, was }] }; melde(text) zeigt Fortschritt
-    async sende(b, melde) {
+    async sende(b, melde, speichern) {
       const nr = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
       if (this.weg === 'claude') return this.claude(b, nr, melde);
       if (this.weg === 'github') return this.github(b, nr, melde);
-      if (this.weg === 'datei') return this.datei(b, nr);
+      if (this.weg === 'teilen') return this.teile(b, nr, speichern);
       throw new Error('Die Ablage für Berichte antwortet gerade nicht. Dein Text bleibt hier stehen, versuch es gleich noch einmal.');
     }
     async claude(b, nr, melde) {
@@ -66,10 +66,23 @@
       const i = await this.api('/issues', 'POST', { title: `[${b.art}] ${b.titel}`, body: this.text(b, links) });
       return { ok: true, text: `Issue #${i.number} ist angelegt.`, url: i.html_url };
     }
-    datei(b, nr) {
-      for (const d of b.dateien) this.speichere(d.blob, `${nr}-${d.name}`);
-      const url = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(`[${b.art}] ${b.titel}`)}&body=${encodeURIComponent(this.text({ ...b, protokoll: b.protokoll.slice(-1500) }, b.dateien.length ? '_Bitte die gerade heruntergeladenen Dateien hier hineinziehen._' : '').slice(0, 6000))}`;
-      return { ok: true, url, text: b.dateien.length ? 'Die Dateien liegen in deinem Download-Ordner. Öffne jetzt das vorbereitete Issue und zieh sie hinein.' : 'Das Issue ist vorbereitet. Öffne es und schick es ab.', offen: true };
+    // Alles als Dateien; bericht.txt ist auch ohne Spiel lesbar
+    pakete(b, nr) {
+      const text = `${b.titel}\n\n${this.text(b)}\n`;
+      return [...b.dateien, { name: 'bericht.txt', blob: new Blob([text], { type: 'text/plain' }) }].map(d => new File([d.blob], `${nr}-${d.name}`, { type: d.blob.type }));
+    }
+    kannTeilen() { try { return !!navigator.share && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' }), new File(['x'], 'x.webm', { type: 'video/webm' })] }); } catch { return false; } }
+    // Das Teilen-Menü öffnet nur direkt aus dem Klick heraus, deshalb darf davor nichts abgewartet werden.
+    async teile(b, nr, speichern) {
+      const dateien = this.pakete(b, nr), titel = `[${b.art}] ${b.titel}`;
+      const url = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(titel)}&body=${encodeURIComponent(this.text({ ...b, protokoll: b.protokoll.slice(-1500) }, b.dateien.length ? '_Bitte die Dateien des Berichts hier hineinziehen._' : '').slice(0, 6000))}`;
+      if (!speichern && this.kannTeilen()) {
+        try { await navigator.share({ title: 'Hochhinaus: ' + b.titel, text: `Hochhinaus, ${titel}${b.text ? '\n' + b.text : ''}`, files: dateien }); }
+        catch (e) { throw new Error(e.name === 'AbortError' ? 'Teilen abgebrochen.' : 'Teilen hat nicht geklappt. Nimm stattdessen „Dateien speichern“.'); }
+        return { ok: true, url, text: 'Der Bericht ist geteilt.' };
+      }
+      for (const d of dateien) this.speichere(d, d.name);
+      return { ok: true, url, offen: true, text: 'Die Dateien liegen in deinem Download-Ordner. Schick sie einfach per Mail oder Messenger an die Person, von der du das Spiel hast.' };
     }
     speichere(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   }
