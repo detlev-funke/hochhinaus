@@ -10,9 +10,11 @@ Eigenständiges Spiel in der Tradition der Hochhaus-Simulationen der 90er, mit e
 
 | Eingabe | Wirkung |
 | --- | --- |
-| Klick, Ziehen | bauen, ganze Reihe bauen, Aufzug oder Treppenhaus senkrecht aufziehen |
+| Erstes Bauteil drücken und ziehen | an die richtige Stelle schieben, Loslassen setzt es |
+| Danach ziehen | ganze Reihe oder Treppenhaus bauen, auch vom gesetzten Bauteil aus |
+| Aufzug senkrecht ziehen | Schacht bauen |
 | Auf gesperrtem Platz gedrückt halten und ziehen | Bauteil an einen freien Platz schieben |
-| Beim Setzen mit dem Finger weit nach oben oder unten ziehen | abbrechen (außer Aufzug und Treppe) |
+| Bei einer Reihe mit dem Finger weit nach oben oder unten ziehen | abbrechen; folgt das Bauteil dem Finger, stattdessen auf Baumenü oder Kopfzeile ziehen |
 | Ziehen ohne Werkzeug, Mausrad, zwei Finger | bewegen, zoomen |
 | Aufzug anklicken, an den Griffen ziehen | Schacht verlängern |
 | Raum oder Treppe anklicken und ziehen | gegen Gebühr verschieben, Mieter ziehen mit |

@@ -47,7 +47,7 @@
     leucht:  { name: 'Leuchtfeuer', w: 12, preis: 750000, rang: 4, wo: 'dach', gruppe: 'technik', unterhalt: 0, minEtage: 24,
                info: 'Das Ziel: ein Leuchtturm auf dem Dach, ab Etage 24. Damit wird dein Haus zum Wahrzeichen.' },
     treppe:  { name: 'Treppe', w: 3, preis: 4000, rang: 1, wo: 'alle', gruppe: 'verkehr', unterhalt: 20,
-               info: 'Senkrecht ziehen baut ein ganzes Treppenhaus. Für ein paar Etagen nehmen Vögel gern die Treppe und entlasten so die Aufzüge.' },
+               info: 'Erst eine Treppe setzen, dann baut senkrechtes Ziehen ein ganzes Treppenhaus. Für ein paar Etagen nehmen Vögel gern die Treppe und entlasten so die Aufzüge.' },
     lift:    { name: 'Aufzug', w: 3, preis: 15000, rang: 1, wo: 'alle', gruppe: 'verkehr', unterhalt: 350,
                info: 'Senkrecht über die gewünschten Etagen ziehen. Kabinen, Motor und Haltestellen lassen sich später ausbauen.' },
     platte:  { name: 'Etagenboden', w: 1, preis: 0, rang: 1, wo: 'alle', gruppe: 'verkehr',

@@ -112,7 +112,7 @@
     $('bauliste').innerHTML = Object.entries(B).filter(([, b]) => b.gruppe === gruppe).map(([k, b]) => `<button data-bau="${k}" class="${werkzeug === k ? 'an' : ''} ${b.rang > spiel.s.rang ? 'zu' : ''}" title="${esc(b.info)}"><canvas width="252" height="100"></canvas><span>${b.name}</span><small>${b.rang > spiel.s.rang ? 'ab ' + D.RAENGE[b.rang].name : k === 'lift' ? geld(b.preis) + ' + Etagen' : k === 'platte' ? `${D.PLATTE_OBEN} T je Feld` : geld(b.preis)}</small></button>`).join('');
     document.querySelectorAll('#bauliste button').forEach(b => bild.symbol(b.firstChild, b.dataset.bau));
   }
-  function nimm(w) { werkzeug = werkzeug === w ? null : w; geist = null; abrissWarn = null; cv.classList.toggle('baut', !!werkzeug); if (werkzeug) { wahl = null; infos(); notiere('Werkzeug: ' + (B[w]?.name || 'Abriss')); if (B[w]) { if (B[w].rang > spiel.s.rang) { toast(`${B[w].name} gibt es ab Rang „${D.RAENGE[B[w].rang].name}“.`); werkzeug = null; } else if (innerWidth > 640 || spiel.s.bauten.length < 4) toast(B[w].info); } } baumenue(); }
+  function nimm(w) { werkzeug = werkzeug === w ? null : w; gesetzt = null; geist = null; abrissWarn = null; cv.classList.toggle('baut', !!werkzeug); if (werkzeug) { wahl = null; infos(); notiere('Werkzeug: ' + (B[w]?.name || 'Abriss')); if (B[w]) { if (B[w].rang > spiel.s.rang) { toast(`${B[w].name} gibt es ab Rang „${D.RAENGE[B[w].rang].name}“.`); werkzeug = null; } else if (innerWidth > 640 || spiel.s.bauten.length < 4) toast(B[w].info); } } baumenue(); }
 
   // ---------- Bauen mit Zeiger ----------
   const xAn = (w, a) => Math.floor(a.fx - B[w].w / 2 + 0.5);
@@ -125,7 +125,16 @@
     if (w === 'treppe') return spiel.s.treppen.some(t => Math.abs(t.x - x) <= 1 && (t.f === a.f || t.f + 1 === a.f)) || geht(a.f, x) || geht(a.f - 1, x);
     return geht(a.f, x);
   }
-  // Startfeld während des Ziehens. War es gesperrt, wandert es mit dem Zeiger. Räume und Treppen folgen bis zum Loslassen,
+  // Zuletzt mit dem aktuellen Werkzeug gesetztes Bauteil. Solange es keins gibt, wird das erste nur platziert, nicht gereiht.
+  let gesetzt = null;
+  function beginne(s) {
+    if (gesetzt?.id && !spiel.finde(gesetzt.id)) gesetzt = null;   // zurückgenommen: wieder von vorn platzieren
+    const raum = !['lift', 'treppe', 'platte', 'abriss'].includes(werkzeug), d = raum && gesetzt && treffer(s.f) === gesetzt ? gesetzt : null;
+    if (d) { s.f.basis = d; s.folgt = false; return; }             // vom frisch gesetzten Raum aus weiterziehen
+    const frei = startFrei(s.f); s.folgt = !frei || (!gesetzt && werkzeug !== 'platte' && werkzeug !== 'abriss');
+    if (werkzeug === 'lift' && frei) s.gut = s.f;
+  }
+  // Startfeld während des Ziehens. Beim ersten Bauteil und auf gesperrtem Platz wandert es mit dem Zeiger. Räume und Treppen folgen bis zum Loslassen,
   // Aufzug und Boden verankern sich am ersten freien Platz, denn sie brauchen das Ziehen für ihre Länge.
   function anker(b) {
     const s = start; if (!s.folgt) return s.f;
@@ -136,7 +145,7 @@
   // Mit dem Finger weit nach oben oder unten ziehen bricht ab. Aufzug und Treppe werden senkrecht gebaut und sind ausgenommen.
   // Folgt das Bauteil dem Finger, gehört die Höhe zum Zielen; dann bricht erst das Ziehen auf Kopfzeile oder Baumenü ab.
   function bricht(p) {
-    if (!start?.finger || !B[werkzeug] || werkzeug === 'lift' || werkzeug === 'treppe') return false;
+    if (!start?.finger || !B[werkzeug] || werkzeug === 'lift' || (werkzeug === 'treppe' && !start.folgt)) return false;
     return start.folgt ? p.py < $('leiste').offsetHeight || p.py > bild.h - $('dock').offsetHeight : Math.abs(p.py - start.py) > 90;
   }
   const abbruchBild = a => { const g = plane(a, a); return { ...g, schritte: [], rechtecke: g.rechtecke.slice(0, 1), ok: false, text: 'Loslassen bricht ab' }; };
@@ -151,6 +160,11 @@
       for (let f = u; f < o; f++) if (!spiel.s.treppen.some(t => t.f === f && t.x === x)) schritte.push([w, f, x]);
       if (!schritte.length) schritte.push([w, u, x]); schritte.sort((p, q) => Math.abs(p[1] + 0.5) - Math.abs(q[1] + 0.5)); rechtecke = [{ x, w: 3, b: u, t: o }];   // vom Erdgeschoss nach außen bauen
     }
+    else if (a.basis) {
+      const u = a.basis, d = xAn(w, b) - u.x, n = Math.min(14, Math.floor(Math.abs(d) / breit)); for (let i = 1; i <= n; i++) schritte.push([w, u.f, u.x + Math.sign(d) * i * breit]);
+      rechtecke = (n ? schritte.map(s => s[2]) : [u.x]).map(x => ({ x, w: breit, b: u.f, t: u.f, bild: n && w !== 'leucht' ? { ...u, id: 0, belegt: true } : null }));
+      if (!n) return { schritte, rechtecke, ok: true, text: 'Zur Seite ziehen baut weitere' };
+    }
     else { const x1 = Math.floor(b.fx - breit / 2 + 0.5), n = Math.min(14, Math.floor(Math.abs(x1 - x0) / breit)), r = Math.sign(x1 - x0); for (let i = 0; i <= n; i++) { const x = x0 + r * i * breit; schritte.push([w, a.f, x]); rechtecke.push({ x, w: breit, b: a.f, t: a.f, bild: w === 'leucht' ? null : { type: w, v: 1, belegt: true, plan: B[w].plaetze ? { kueche: 'fisch', preis: 2, tapete: 1, module: B[w].plaetze === 4 ? ['kueche', 'tisch', 'tafel', 'palme'] : ['tresen', 'kueche', 'tisch', 'tafel', 'palme', 'tisch', 'nische', 'kueche'] } : null } }); } }
     let p = spiel.pruefe(...schritte[0]); if (w === 'lift' && a.f === b.f && !startFrei(a)) p = spiel.pruefe(w, a.f, x0, a.f + 1);   // nennt den wahren Grund statt „weiter ziehen“
     return { schritte, rechtecke, ok: p.ok, text: p.ok ? (schritte.length > 1 ? `${schritte.length} Stück, ab ${geld(p.preis)}` : geld(p.preis)) : p.why };
@@ -162,8 +176,9 @@
   function fuehreAus(q) {
     if (!q) return;
     if (werkzeug === 'abriss') { if (q.ziel) reisse(q.ziel); else { const r = spiel.abrissEtage(q.f); if (r.ok) { K.spiel('abriss'); notiere('Etage abgerissen: ' + q.f); } else if (spiel.s.etagen[q.f]) toast(r.why); } return; }
+    if (!q.schritte.length) return;
     let n = 0, summe = 0, warum = '';
-    for (const s of q.schritte) { const r = spiel.baue(...s); if (!r.ok) { warum = r.why; if (n || q.schritte.length < 2 || s[0] === 'treppe') break; continue; } n++; summe += r.preis; zahlen.push({ x: s[2] + (B[s[0]].w / 2), f: s[1], text: '−' + geld(r.preis), farbe: '#ffd36b', rest: 1.6 }); }
+    for (const s of q.schritte) { const r = spiel.baue(...s); if (!r.ok) { warum = r.why; if (n || q.schritte.length < 2 || s[0] === 'treppe') break; continue; } n++; summe += r.preis; gesetzt = r.ding || true; zahlen.push({ x: s[2] + (B[s[0]].w / 2), f: s[1], text: '−' + geld(r.preis), farbe: '#ffd36b', rest: 1.6 }); }
     if (n > 1) spiel.buendle(n);
     if (n) { K.spiel('bau'); notiere(`Gebaut: ${n}× ${B[werkzeug].name}, ${etage(q.schritte[0][1])}, Feld ${q.schritte[0][2]} (${geld(summe)})`); } else { K.spiel('nein'); toast(warum, 'schlecht'); notiere('Bau abgelehnt: ' + warum); }
     frisch(true);
@@ -208,7 +223,7 @@
   cv.addEventListener('pointerdown', e => {
     if (titel) return; cv.setPointerCapture(e.pointerId); const p = ort(e); finger.set(e.pointerId, p);
     if (finger.size === 2) { const [a, b] = [...finger.values()]; spreiz = { d: Math.hypot(a.px - b.px, a.py - b.py), z: bild.blick.z, w: bild.welt((a.px + b.px) / 2, (a.py + b.py) / 2) }; start = zug = geist = null; legGriffWeg(); return; }
-    const ziehen = !werkzeug || e.button === 1 || e.button === 2; start = { ...p, f: bild.feld(p.px, p.py), knopf: e.button, bx: bild.blick.x, by: bild.blick.y, ziehen }; zug = false; griff = !werkzeug && e.button === 0 ? griffBei(p) : null; if (griff) { griff.p = p; griff.y0 = bild.welt(p.px, p.py).y; } auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: true }; if (!ziehen) { start.finger = e.pointerType === 'touch'; start.folgt = !startFrei(start.f); geist = plane(start.f, start.f); }
+    const ziehen = !werkzeug || e.button === 1 || e.button === 2; start = { ...p, f: bild.feld(p.px, p.py), knopf: e.button, bx: bild.blick.x, by: bild.blick.y, ziehen }; zug = false; griff = !werkzeug && e.button === 0 ? griffBei(p) : null; if (griff) { griff.p = p; griff.y0 = bild.welt(p.px, p.py).y; } auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: true }; if (!ziehen) { start.finger = e.pointerType === 'touch'; beginne(start); geist = plane(start.f, start.f); }
   });
   cv.addEventListener('pointermove', e => {
     const p = ort(e); auf.zeiger = { x: p.px / bild.w, y: p.py / bild.h, gedrueckt: !!start }; if (titel) return; if (finger.has(e.pointerId)) finger.set(e.pointerId, p);
@@ -253,7 +268,7 @@
   }
   function menue() {
     oeffne('Menü', kopf(spiel.s.name) + `<div class="knoepfe" style="margin-top:4px"><button class="haupt" data-tun="sichern">Spiel sichern</button><button data-tun="export">Spielstand kopieren</button><button data-tun="import">Spielstand laden</button><button data-tun="titel">Zum Titelbild</button></div><div class="knoepfe"><button data-tun="klang">Geräusche: ${K.effekte() ? 'an' : 'aus'}</button><button data-tun="musik">Musik: ${K.musik() ? 'an' : 'aus'}</button><button data-tun="meine">Berichte</button></div>
-      <h3>So geht’s</h3><p>Räume wählen und ins Haus klicken; ziehen baut eine ganze Reihe. Ist der Platz gesperrt, halte gedrückt und zieh das Bauteil dorthin, wo es passt. Am Handy bricht weit nach oben oder unten ziehen das Setzen ab. Aufzüge senkrecht ziehen, später an den runden Griffen verlängern. Räume und Treppen anklicken und an einen neuen Platz ziehen, das kostet eine Umzugsgebühr. Miete kommt jeden Morgen um 6 Uhr. Wird das Warten zu lang, fliegen die Vögel doch selbst, und die Laune sinkt.</p><p>Laune entsteht aus kurzen Wegen, Ruhe, Wärme, Stellplätzen und gepflegten Räumen. Klick einen Raum an, dort stehen alle Gründe.</p>
+      <h3>So geht’s</h3><p>Raum wählen, ins Haus drücken und an den richtigen Platz ziehen. Sitzt der erste, baut Ziehen eine ganze Reihe, auch direkt von ihm aus. Am Handy bricht weit nach oben oder unten ziehen das Setzen ab. Aufzüge senkrecht ziehen, später an den runden Griffen verlängern. Räume und Treppen anklicken und an einen neuen Platz ziehen, das kostet eine Umzugsgebühr. Miete kommt jeden Morgen um 6 Uhr. Wird das Warten zu lang, fliegen die Vögel doch selbst, und die Laune sinkt.</p><p>Laune entsteht aus kurzen Wegen, Ruhe, Wärme, Stellplätzen und gepflegten Räumen. Klick einen Raum an, dort stehen alle Gründe.</p>
       <h3>Tasten</h3>${[['Leertaste', 'Pause'], ['1, 2, 3', 'Tempo'], ['Pfeile, Mausrad', 'Bewegen, Zoomen'], ['X, Strg+Z', 'Abriss, Rückgängig'], ['F, R', 'Finanzen, Problem melden'], ['Esc oder Rechtsklick', 'Werkzeug weglegen']].map(z => zeile(...z)).join('')}`);
   }
   function importDialog() { oeffne('Spielstand laden', kopf('Spielstand laden') + `<p>Füge einen kopierten Spielstand ein oder wähle eine Datei, auch den Spielstand aus einem Problembericht.</p><textarea id="importtext" aria-label="Spielstand"></textarea><label for="importdatei">Datei</label><input type="file" id="importdatei" accept=".json,.txt"><div class="knoepfe"><button class="haupt" data-tun="importlos">Laden</button></div>`); $('importdatei').onchange = async e => { const f = e.target.files[0]; if (f) $('importtext').value = await f.text(); }; }
